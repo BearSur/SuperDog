@@ -10,7 +10,7 @@ const mimeTypes = new Map([
     ['.gif', 'image/gif'], ['.avif', 'image/avif'],
 ]);
 
-async function loadCatalog(directory) {
+export async function loadCatalog(directory) {
     const root = await realpath(resolve(directory, '头像库'));
     const lines = (await readFile(resolve(directory, '头像索引.jsonl'), 'utf8')).split(/\r?\n/);
     const entries = [];
@@ -32,9 +32,9 @@ async function loadCatalog(directory) {
         if (!pathInLibrary || pathInLibrary === '..' || pathInLibrary.startsWith(`..${sep}`) || isAbsolute(pathInLibrary)) continue;
         if (!(await stat(file)).isFile()) continue;
 
-        const image = `/portraits/${entry.sha256}${extension}`;
-        if (!files.has(image)) files.set(image, { path: file, contentType: mimeTypes.get(extension) });
-        entries.push({ image, tags: entry.tags });
+        const url = `/portraits/${entry.sha256}${extension}`;
+        if (!files.has(url)) files.set(url, { path: file, contentType: mimeTypes.get(extension) });
+        entries.push({ ...entry, url });
     }
 
     if (!entries.length) throw new Error('头像索引中没有可提供的本地图片');
@@ -55,9 +55,27 @@ function allowLocalOrigin(request, response) {
     }
 }
 
+export async function servePortraitImage(request, response, image) {
+    try {
+        const { size } = await stat(image.path);
+        response.writeHead(200, {
+            'Content-Type': image.contentType,
+            'Content-Length': size,
+            'Cache-Control': 'public, max-age=86400',
+        });
+        if (request.method === 'HEAD') return response.end();
+        const stream = createReadStream(image.path);
+        stream.on('error', () => response.destroy());
+        response.on('close', () => stream.destroy());
+        stream.pipe(response);
+    } catch (error) {
+        response.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
+    }
+}
+
 export async function createPortraitServer({ directory = projectDirectory, tls }) {
     const { entries, files } = await loadCatalog(directory);
-    const catalog = JSON.stringify(entries);
+    const catalog = JSON.stringify(entries.map(({ url, tags }) => ({ image: url, tags })));
 
     return createServer(tls, async (request, response) => {
         allowLocalOrigin(request, response);
@@ -73,21 +91,7 @@ export async function createPortraitServer({ directory = projectDirectory, tls }
         const image = files.get(path);
         if (!image) return response.writeHead(404).end();
 
-        try {
-            const { size } = await stat(image.path);
-            response.writeHead(200, {
-                'Content-Type': image.contentType,
-                'Content-Length': size,
-                'Cache-Control': 'public, max-age=86400',
-            });
-            if (request.method === 'HEAD') return response.end();
-            const stream = createReadStream(image.path);
-            stream.on('error', () => response.destroy());
-            response.on('close', () => stream.destroy());
-            stream.pipe(response);
-        } catch (error) {
-            response.writeHead(error.code === 'ENOENT' ? 404 : 500).end();
-        }
+        await servePortraitImage(request, response, image);
     });
 }
 
