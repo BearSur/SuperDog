@@ -1,8 +1,28 @@
-这是一个酒馆插件，设计目的是为了给自动生成的角色找到合适的头像，目前主要适配命定之诗。
+# SuperDog 自动配图
 
-本插件附带：世界书，以及插件本体。
+这是一个给自动生成的角色选择头像和立绘的 SillyTavern 扩展，目前主要适配「命定之诗」的 CharInfo v0.3.7。
 
+在你的世界书中按 [配图标签格式](配图标签格式.md) 约定模型输出。扩展只处理新回复中的 `<char_info>`，匹配到图片后把链接写到当前聊天的角色档案和小头像。已有图片配置的角色会跳过。
 
-命定之诗具有角色管理库插件，接受图片链接，并将其作为角色的立绘；通过插件自带的世界书，在角色生成时要求主模型输出角色的特征信息，并返回与数据库的进行权重匹配
+## 本机安装
 
-对于已经有头像的角色，不应该被覆盖。
+保留项目根目录的 `头像库/` 和 `头像索引.jsonl`，并使用 Node.js 22 或更高版本。
+
+CharInfo v0.3.7 的立绘要求 HTTPS。第一次在 Mac 上运行时，在项目根目录为 `127.0.0.1` 生成浏览器信任的本机证书。 [mkcert 文档](https://github.com/FiloSottile/mkcert#readme)
+
+```bash
+brew install mkcert
+mkcert -install
+mkdir -p .superdog-tls
+mkcert -key-file .superdog-tls/key.pem -cert-file .superdog-tls/cert.pem 127.0.0.1
+```
+
+然后启动头像服务，保留该终端窗口。服务地址是 `https://127.0.0.1:8787`，酒馆页面也从同一台电脑打开。
+
+```bash
+node server.mjs
+```
+
+把 `superdog-portraits/` 整个文件夹复制到酒馆用户的 `data/default-user/extensions/`。Docker 安装位于酒馆目录的 `docker/data/default-user/extensions/`。刷新酒馆页面，启用「SuperDog 自动配图」、酒馆助手和卡内「角色管理库」，并停用旧的「CharInfo 希尔芙立绘示例」，再生成一条带配图标签的新回复。
+
+换图或重新标注后，重启头像服务并刷新酒馆页，扩展会重新读取索引。已经自动写入的链接也属于已有图片配置。
