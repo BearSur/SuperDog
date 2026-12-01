@@ -3,8 +3,8 @@ import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { subtypeFor } from './caeora-subtypes.mjs';
 
-const project = fileURLToPath(new URL('../', import.meta.url));
-const library = join(project, 'Caeora 免费 Token 素材');
+const collection = fileURLToPath(new URL('../', import.meta.url));
+const library = join(collection, 'Caeora 免费 Token 素材');
 const compareNames = new Intl.Collator('en', { numeric: true }).compare;
 const imageExtension = /\.(png|jpe?g|gif)$/i;
 const stemOf = path => path.slice(0, path.length - extname(path).length);
@@ -46,7 +46,7 @@ function subtypeGroups(folder, groups) {
     return [...membership.values()].filter(members => members.length > 1);
 }
 
-const source = await readFile(join(library, '来源.txt'), 'utf8');
+const source = await readFile(join(collection, '来源.txt'), 'utf8');
 const packs = new Map();
 for (const match of source.matchAll(/^(.+?) · ([^\n]+)\.zip · \d+ 张 PNG\r?\n  官网：(https:\/\/www\.caeora\.com\/product-page\/[^\s]+)$/gm)) {
     const [, name, folder, url] = match;
@@ -78,7 +78,7 @@ for (const [folder, { name, url, groups }] of packs) {
     catalog.push({ name, url, groups: imageGroups, ...(subtypes.length ? { subtypes } : {}) });
 }
 
-const output = join(project, 'Caeora 素材索引.js');
+const output = join(collection, 'Caeora 素材索引.js');
 const records = catalog.map(pack => `    ${JSON.stringify(pack)}`);
 await writeFile(output, `// 由 scripts/build-caeora-gallery.mjs 生成。\nwindow.caeoraGallery = [\n${records.join(',\n')}\n];\n`);
 const fileCount = catalog.reduce((count, pack) => count + pack.groups.reduce((sum, [, , files]) => sum + files.length, 0), 0);

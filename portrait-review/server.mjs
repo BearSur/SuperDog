@@ -1,13 +1,13 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadCatalog, servePortraitImage } from '../server.mjs';
+import { loadCatalog, servePortraitImage } from '../sillytavern/server.mjs';
 import { multipleTagOptions, singleTagOptions } from './tag-options.mjs';
 
-const projectDirectory = fileURLToPath(new URL('..', import.meta.url));
+const localDirectory = fileURLToPath(new URL('../local/', import.meta.url));
 const host = '127.0.0.1';
 const port = 8788;
 const ratings = ['high', 'medium', 'low'];
@@ -68,8 +68,8 @@ function validTags(tags) {
 }
 
 export async function createReviewServer({
-    directory = projectDirectory,
-    resultPath = resolve(directory, '头像筛选结果.json'),
+    directory,
+    resultPath = resolve(directory ?? localDirectory, '头像筛选结果.json'),
 } = {}) {
     const [{ entries, files }, results, staticFiles] = await Promise.all([
         loadCatalog(directory),
@@ -90,6 +90,7 @@ export async function createReviewServer({
             updated.set(entry.sha256, entry);
             const temporaryPath = `${resultPath}.${randomUUID()}.tmp`;
             try {
+                await mkdir(dirname(resultPath), { recursive: true });
                 await writeFile(temporaryPath, `${JSON.stringify([...updated.values()], null, 2)}\n`, { flag: 'wx', mode: 0o600 });
                 await rename(temporaryPath, resultPath);
             } catch (error) {

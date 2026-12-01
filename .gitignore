@@ -1,8 +1,12 @@
 .DS_Store
-/.superdog-tls/
-/头像库/
-/头像浏览.html
-/头像识图对比.html
-/头像识图对比索引.jsonl
-/头像筛选结果.json
-/头像筛选结果.json.*.tmp
+/local/
+/collections/portraits/头像库/
+/collections/portraits/头像浏览.html
+/collections/portraits/头像识图对比.html
+/collections/portraits/头像识图对比索引.jsonl
+/collections/pathfinder-fr/Pathfinder-FR 怪物原图/
+/collections/pathfinder-fr/Pathfinder-FR 怪物透明版/*.png
+/collections/pathfinder-fr/Pathfinder-FR 怪物透明版 v2/*.png
+/collections/pathfinder-fr/Pathfinder-FR 怪物透明版试样/
+/collections/bestiary/魔兽图鉴_NAI提示词合集/
+/collections/caeora/Caeora 免费 Token 素材/

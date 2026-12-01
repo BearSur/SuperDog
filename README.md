@@ -2,11 +2,11 @@
 
 这是一个给自动生成的角色选择头像和立绘的 SillyTavern 扩展，目前主要适配「命定之诗」的 CharInfo v0.3.7。
 
-在你的世界书中按 [配图标签格式](配图标签格式.md) 约定模型输出。扩展只处理新回复中的 `<char_info>`，匹配到图片后把链接写到当前聊天的角色档案和小头像。已有图片配置的角色会跳过。
+在你的世界书中按 [配图标签格式](sillytavern/配图标签格式.md) 约定模型输出。扩展只处理新回复中的 `<char_info>`，匹配到图片后把链接写到当前聊天的角色档案和小头像。已有图片配置的角色会跳过。
 
 ## 本机安装
 
-保留项目根目录的 `头像库/` 和 `头像索引.jsonl`，并使用 Node.js 22 或更高版本。
+把本机头像库放在 `collections/portraits/头像库/`，与 `头像索引.jsonl` 同级。使用 Node.js 22 或更高版本。
 
 在 Mac 上双击 [安装SuperDog.command](安装SuperDog.command)。脚本会配置本机证书、同步扩展到酒馆 1.18 的 Docker 用户目录，并启动头像服务。首次配置证书时，macOS 可能要求输入管理员密码。
 
@@ -21,17 +21,17 @@ CharInfo v0.3.7 的立绘要求 HTTPS。第一次在 Mac 上运行时，在项�
 ```bash
 brew install mkcert
 mkcert -install
-mkdir -p .superdog-tls
-mkcert -key-file .superdog-tls/key.pem -cert-file .superdog-tls/cert.pem 127.0.0.1
+mkdir -p local/.superdog-tls
+mkcert -key-file local/.superdog-tls/key.pem -cert-file local/.superdog-tls/cert.pem 127.0.0.1
 ```
 
 然后启动头像服务，保留该终端窗口。服务地址是 `https://127.0.0.1:8787`，酒馆页面也从同一台电脑打开。
 
 ```bash
-node server.mjs
+node sillytavern/server.mjs
 ```
 
-把 `superdog-portraits/` 整个文件夹复制到酒馆用户的 `data/default-user/extensions/`。Docker 安装位于酒馆目录的 `docker/data/default-user/extensions/`。刷新酒馆页面，启用「SuperDog 自动配图」、酒馆助手和卡内「角色管理库」，并停用旧的「CharInfo 希尔芙立绘示例」，再生成一条带配图标签的新回复。
+把 `sillytavern/superdog-portraits/` 整个文件夹复制到酒馆用户的 `data/default-user/extensions/`。Docker 安装位于酒馆目录的 `docker/data/default-user/extensions/`。刷新酒馆页面，启用「SuperDog 自动配图」、酒馆助手和卡内「角色管理库」，并停用旧的「CharInfo 希尔芙立绘示例」，再生成一条带配图标签的新回复。
 
 换图或重新标注后，重启头像服务并刷新酒馆页，扩展会重新读取索引。已经自动写入的链接也属于已有图片配置。
 
@@ -47,10 +47,15 @@ node server.mjs
 
 从待评级列表点「上一张」回看已评级的图片时，视图会切换到「全部」。也可以在「查看」菜单中按评级筛选图片。重启筛选器后，默认从尚未评级的头像开始。
 
-结果写入项目根目录的 `头像筛选结果.json`。每条记录包含 `sha256`、原图相对路径 `image`、`rating` 和 `tags`。`rating` 的值为 `high`、`medium` 或 `low`，保留旧版标签但尚未重新评级的记录为 `null`。第一次保存新评级时，文件会改用这个格式，并保留旧记录的标签。后续自动配图可以按评级筛选，再按 `sha256` 与头像索引关联。
+结果写入 `local/头像筛选结果.json`。每条记录包含 `sha256`、相对 `collections/portraits/` 的原图路径 `image`、`rating` 和 `tags`。`rating` 的值为 `high`、`medium` 或 `low`，保留旧版标签但尚未重新评级的记录为 `null`。第一次保存新评级时，文件会改用这个格式，并保留旧记录的标签。后续自动配图可以按评级筛选，再按 `sha256` 与头像索引关联。
 
-## Caeora 素材图鉴
+## 素材浏览
 
-双击 [Caeora 素材浏览.html](Caeora%20素材浏览.html) 即可打开。将页面、`Caeora 素材索引.js` 和 `Caeora 免费 Token 素材/` 放在同一目录。图鉴默认显示无阴影版本，每组已识别的子类只显示第一张。勾选「显示子类」可浏览组内的其他图片。可以按素材包筛选、按文件名搜索，并切换到带阴影、圆形头像或展示图。点击图片可预览并打开原图。
+- `collections/portraits/` 收录头像索引、标签规范和本机的头像浏览、识图对比页面。
+- Pathfinder-FR 原图、透明版和各版复核页放在 `collections/pathfinder-fr/`。[怪物浏览](collections/pathfinder-fr/怪物浏览.html)
+- 魔兽立绘、NAI 提示词和质检索引放在 `collections/bestiary/`。[魔兽图鉴浏览](collections/bestiary/魔兽图鉴浏览.html)
+- Caeora 图鉴默认显示无阴影版本，每组已识别的子类只显示第一张。勾选「显示子类」可浏览组内其他图片，也可以按素材包筛选、按文件名搜索和切换图片变体。[Caeora 素材浏览](collections/caeora/Caeora%20素材浏览.html)
 
-素材目录有变动时，在项目根目录运行 `node scripts/build-caeora-gallery.mjs`，按素材目录里的 `来源.txt` 和实际图片文件重建索引。
+浏览页可以双击打开。各索引中的图片路径相对各自素材库目录。Git 记录索引和来源说明。恢复本机工作区时，需要另行放回图片、压缩包、NAI 提示词目录和筛选结果。
+
+Caeora 素材有变动时，在项目根目录运行 `node collections/caeora/scripts/build-caeora-gallery.mjs`，按 `collections/caeora/来源.txt` 和实际图片重建索引。

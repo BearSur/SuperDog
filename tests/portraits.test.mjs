@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { readPortraitRequests } from '../superdog-portraits/char-info.mjs';
-import { createPortraitMatcher } from '../superdog-portraits/matcher.mjs';
-import { applyPortraits } from '../superdog-portraits/profiles.mjs';
+import { readPortraitRequests } from '../sillytavern/superdog-portraits/char-info.mjs';
+import { createPortraitMatcher } from '../sillytavern/superdog-portraits/matcher.mjs';
+import { applyPortraits } from '../sillytavern/superdog-portraits/profiles.mjs';
 
 const appearance = { 外表种族: '人类', 外表性别: '男性', 外表年龄: '青年' };
 const query = { ...appearance, 外表气质: '冷峻', 发型: ['短发'], 发色: '黑色', 衣服着装: ['重甲'] };
@@ -21,10 +21,10 @@ test('外表种族、性别和年龄各自都是硬条件', () => {
 });
 
 test('图库里的短发轻甲优先于长发重甲', () => {
-    const lines = readFileSync(new URL('../头像索引.jsonl', import.meta.url), 'utf8').trim().split('\n');
+    const lines = readFileSync(new URL('../collections/portraits/头像索引.jsonl', import.meta.url), 'utf8').trim().split('\n');
     const entries = lines.map(JSON.parse);
     const short = entries.find(entry => entry.image === "头像库/Garion's Portrait Pack - Final Version-92-1-1-1631727502/0024/Medium.png");
-    const long = entries.find(entry => entry.image === '头像库/PW 2/PWMal43/Medium.png');
+    const long = entries.find(entry => entry.image === '头像库/PW/PWMal43/Medium.png');
     assert.ok(short.tags.发型.includes('短发') && short.tags.衣服着装.includes('轻甲'));
     assert.ok(long.tags.发型.includes('长发') && long.tags.衣服着装.includes('重甲'));
     assert.equal(createPortraitMatcher([long, short])(query), short);
@@ -106,7 +106,7 @@ test('切换聊天不串写，同一回复只给符合条件的无图角色写�
     }) };
     t.after(() => { delete globalThis.YAML; delete globalThis.SillyTavern; });
 
-    await import('../superdog-portraits/index.js');
+    await import('../sillytavern/superdog-portraits/index.js');
     const old = current;
     const pending = reply(0);
     const existing = {

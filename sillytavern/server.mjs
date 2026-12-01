@@ -4,13 +4,13 @@ import { createServer } from 'node:https';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const projectDirectory = fileURLToPath(new URL('.', import.meta.url));
+const portraitDirectory = fileURLToPath(new URL('../collections/portraits/', import.meta.url));
 const mimeTypes = new Map([
     ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
     ['.gif', 'image/gif'], ['.avif', 'image/avif'],
 ]);
 
-export async function loadCatalog(directory) {
+export async function loadCatalog(directory = portraitDirectory) {
     const root = await realpath(resolve(directory, '头像库'));
     const lines = (await readFile(resolve(directory, '头像索引.jsonl'), 'utf8')).split(/\r?\n/);
     const entries = [];
@@ -73,7 +73,7 @@ export async function servePortraitImage(request, response, image) {
     }
 }
 
-export async function createPortraitServer({ directory = projectDirectory, tls }) {
+export async function createPortraitServer({ directory, tls }) {
     const { entries, files } = await loadCatalog(directory);
     const catalog = JSON.stringify(entries.map(({ url, tags }) => ({ image: url, tags })));
 
@@ -96,7 +96,7 @@ export async function createPortraitServer({ directory = projectDirectory, tls }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-    const directory = resolve(projectDirectory, '.superdog-tls');
+    const directory = fileURLToPath(new URL('../local/.superdog-tls/', import.meta.url));
     const [key, cert] = await Promise.all(['key.pem', 'cert.pem'].map(name => readFile(resolve(directory, name))));
     const server = await createPortraitServer({ tls: { key, cert } });
     server.listen(8787, '127.0.0.1', () => console.log('SuperDog 头像库 https://127.0.0.1:8787/catalog.json'));

@@ -228,7 +228,7 @@ async function saveRating(rating) {
         Object.assign(entry, result);
         if (activeFilter === 'pending') lastSavedInPending = entry;
         showFiltered(visible[position + 1] ?? entry);
-        feedback.textContent = '已保存到头像筛选结果.json。';
+        feedback.textContent = '已保存到 local/头像筛选结果.json。';
     } catch (error) {
         feedback.textContent = `保存失败。${error.message}`;
     } finally {
