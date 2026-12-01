@@ -4,8 +4,10 @@ set -eu
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 cd -- "${0:A:h}"
 
-url=http://127.0.0.1:8788/
+port=8788
+url="http://127.0.0.1:$port/"
 if page=$(curl --noproxy 127.0.0.1 -fsS --max-time 1 "$url" 2>/dev/null) && [[ "$page" == *'<title>头像筛选器 · SuperDog</title>'* ]]; then
+    print -r -- "头像筛选器已在运行（端口 $port）。访问地址 $url"
     exec open "$url"
 fi
 
@@ -14,5 +16,6 @@ if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versio
     exit 1
 fi
 
-print -r -- '正在启动头像筛选器。筛选时请保留这个终端窗口。'
+print -r -- "正在启动头像筛选器（端口 $port）。访问地址 $url"
+print -r -- '筛选时请保留这个终端窗口。'
 exec node portrait-review/server.mjs --open
