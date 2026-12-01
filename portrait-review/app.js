@@ -28,9 +28,11 @@ const imageError = byId('image-error');
 const tags = byId('tags');
 const singleFields = [...tags.querySelectorAll('select')];
 const otherTags = byId('other-tags');
-const reject = byId('reject');
-const accept = byId('accept');
 const feedback = byId('feedback');
+const shortcuts = byId('shortcuts');
+const ratingButtons = [...document.querySelectorAll('button[data-rating]')];
+const ratingLabels = new Map(ratingButtons.map(button => [button.dataset.rating, button.querySelector('span').textContent]));
+const shortcutButtons = new Map(ratingButtons.map(button => [button.querySelector('kbd').textContent, button]));
 
 for (const field of singleFields) {
     field.append(new Option('未标注', ''));
@@ -53,14 +55,35 @@ for (const group of tags.querySelectorAll('[data-multiple]')) {
     multipleFields.set(name, choices);
 }
 
-const filterDecisions = { pending: null, accepted: true, rejected: false };
-const emptyMessages = { pending: '全部头像已筛选完毕。', accepted: '还没有采纳的头像。', rejected: '还没有不采纳的头像。' };
 let entries = [];
 let visible = [];
 let position = -1;
 let activeFilter = 'pending';
 let lastSavedInPending = null;
 let saving = false;
+let shortcutsEnabled = false;
+
+shortcuts.addEventListener('click', () => {
+    shortcutsEnabled = !shortcutsEnabled;
+    shortcuts.setAttribute('aria-pressed', String(shortcutsEnabled));
+    byId('shortcuts-state').textContent = shortcutsEnabled ? '开' : '关';
+    for (const [key, button] of shortcutButtons) {
+        button.querySelector('kbd').hidden = !shortcutsEnabled;
+        if (shortcutsEnabled) button.setAttribute('aria-keyshortcuts', key);
+        else button.removeAttribute('aria-keyshortcuts');
+    }
+});
+
+window.addEventListener('keydown', event => {
+    if (!shortcutsEnabled || event.defaultPrevented || event.isComposing || event.repeat ||
+        event.ctrlKey || event.metaKey || event.altKey ||
+        event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+
+    const button = shortcutButtons.get(event.key.toUpperCase());
+    if (!button || button.disabled) return;
+    event.preventDefault();
+    button.click();
+});
 
 function readTags(original) {
     const edited = { ...original };
@@ -103,8 +126,7 @@ function renderControls() {
     previous.disabled = saving || !previousPortrait();
     next.disabled = saving || position < 0 || position >= visible.length - 1;
     tags.disabled = saving;
-    reject.disabled = saving;
-    accept.disabled = saving;
+    for (const button of ratingButtons) button.disabled = saving || position < 0;
 }
 
 function showPosition(index) {
@@ -112,7 +134,9 @@ function showPosition(index) {
     const entry = visible[position];
     byId('position').textContent = entry ? `${position + 1} / ${visible.length}` : '0 / 0';
     byId('empty').hidden = Boolean(entry);
-    byId('empty').textContent = emptyMessages[activeFilter] ?? '没有可查看的头像。';
+    const filterLabel = ratingLabels.get(activeFilter);
+    byId('empty').textContent = activeFilter === 'pending' ? '全部头像已评级。' :
+        filterLabel ? `还没有${filterLabel}的头像。` : '没有可查看的头像。';
     byId('card').hidden = !entry;
     renderControls();
     if (!entry) return;
@@ -123,9 +147,9 @@ function showPosition(index) {
     portrait.alt = entry.description || '角色头像';
     byId('image-path').textContent = entry.image;
 
-    const decision = byId('decision');
-    decision.textContent = { true: '已采纳', false: '未采纳', null: '待筛选' }[entry.accepted];
-    decision.dataset.status = String(entry.accepted);
+    const ratingStatus = byId('rating-status');
+    ratingStatus.textContent = ratingLabels.get(entry.rating) ?? '待评级';
+    ratingStatus.dataset.status = entry.rating ?? 'pending';
     for (const field of singleFields) field.value = entry.tags[field.name] ?? '';
     for (const [name, choices] of multipleFields) {
         for (const choice of choices) choice.checked = entry.tags[name].includes(choice.value);
@@ -139,13 +163,17 @@ portrait.addEventListener('error', () => {
 });
 
 function showFiltered(preferred) {
-    visible = entries.filter(entry => activeFilter === 'all' || entry.accepted === filterDecisions[activeFilter]);
+    const filterRating = activeFilter === 'pending' ? null : activeFilter;
+    visible = entries.filter(entry => activeFilter === 'all' || entry.rating === filterRating);
     const selected = visible.indexOf(preferred);
     showPosition(selected >= 0 ? selected : visible.length ? 0 : -1);
 
-    const accepted = entries.filter(entry => entry.accepted === true).length;
-    const rejected = entries.filter(entry => entry.accepted === false).length;
-    summary.textContent = `已筛选 ${accepted + rejected} / ${entries.length} 张 · 采纳 ${accepted} · 不采纳 ${rejected}`;
+    const counts = { high: 0, medium: 0, low: 0 };
+    for (const { rating } of entries) {
+        if (rating !== null) counts[rating]++;
+    }
+    const { high, medium, low } = counts;
+    summary.textContent = `已评级 ${high + medium + low} / ${entries.length} 张 · 高 ${high} · 中 ${medium} · 低 ${low}`;
 }
 
 filter.addEventListener('change', () => {
@@ -181,7 +209,7 @@ next.addEventListener('click', () => {
     showPosition(position + 1);
 });
 
-async function saveDecision(accepted) {
+async function saveRating(rating) {
     const entry = visible[position];
     if (!entry || saving) return;
     const editedTags = readTags(entry.tags);
@@ -193,7 +221,7 @@ async function saveDecision(accepted) {
         const response = await fetch('/api/review', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sha256: entry.sha256, tags: editedTags, accepted }),
+            body: JSON.stringify({ sha256: entry.sha256, tags: editedTags, rating }),
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
@@ -209,8 +237,9 @@ async function saveDecision(accepted) {
     }
 }
 
-reject.addEventListener('click', () => saveDecision(false));
-accept.addEventListener('click', () => saveDecision(true));
+for (const button of ratingButtons) {
+    button.addEventListener('click', () => saveRating(button.dataset.rating));
+}
 
 try {
     const response = await fetch('/api/portraits');

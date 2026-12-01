@@ -10,6 +10,7 @@ import { multipleTagOptions, singleTagOptions } from './tag-options.mjs';
 const projectDirectory = fileURLToPath(new URL('..', import.meta.url));
 const host = '127.0.0.1';
 const port = 8788;
+const ratings = ['high', 'medium', 'low'];
 const assets = [
     ['/', 'index.html', 'text/html'],
     ['/style.css', 'style.css', 'text/css'],
@@ -27,10 +28,12 @@ async function loadResults(path) {
         const saved = JSON.parse(await readFile(path, 'utf8'));
         if (!Array.isArray(saved) || saved.some(entry =>
             !/^[a-f0-9]{64}$/.test(entry?.sha256) || typeof entry.image !== 'string' ||
-            typeof entry.accepted !== 'boolean' || !entry.tags || typeof entry.tags !== 'object' || Array.isArray(entry.tags))) {
-            throw new Error('需要包含 sha256、image、accepted 和 tags 的记录数组');
+            !entry.tags || typeof entry.tags !== 'object' || Array.isArray(entry.tags) ||
+            (entry.rating !== null && !ratings.includes(entry.rating) &&
+                !(entry.rating === undefined && typeof entry.accepted === 'boolean')))) {
+            throw new Error('需要包含 sha256、image、rating 和 tags 的记录数组');
         }
-        return new Map(saved.map(entry => [entry.sha256, entry]));
+        return new Map(saved.map(({ sha256, image, rating, tags }) => [sha256, { sha256, image, rating: rating ?? null, tags }]));
     } catch (error) {
         if (error.code === 'ENOENT') return new Map();
         throw new Error(`无法读取筛选结果 ${path}：${error.message}`, { cause: error });
@@ -107,7 +110,7 @@ export async function createReviewServer({
         if (request.method === 'GET' && path === '/api/portraits') {
             return sendJson(response, 200, [...portraits.values()].map(entry => {
                 const result = results.get(entry.sha256);
-                return { ...entry, tags: result?.tags ?? entry.tags, accepted: result?.accepted ?? null };
+                return { ...entry, tags: result?.tags ?? entry.tags, rating: result?.rating ?? null };
             }));
         }
 
@@ -119,10 +122,10 @@ export async function createReviewServer({
             try {
                 const submission = await readSubmission(request);
                 const original = portraits.get(submission?.sha256);
-                if (!original || typeof submission.accepted !== 'boolean' || !validTags(submission.tags)) {
-                    return sendJson(response, 400, { error: '图片或标签格式无效' });
+                if (!original || !ratings.includes(submission.rating) || !validTags(submission.tags)) {
+                    return sendJson(response, 400, { error: '图片、评级或标签格式无效' });
                 }
-                const record = { sha256: original.sha256, image: original.image, accepted: submission.accepted, tags: submission.tags };
+                const record = { sha256: original.sha256, image: original.image, rating: submission.rating, tags: submission.tags };
                 await saveResult(record);
                 return sendJson(response, 200, record);
             } catch (error) {
@@ -148,7 +151,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const server = await createReviewServer();
     const url = `http://${host}:${port}/`;
     server.listen(port, host, () => {
-        console.log(`头像筛选器 ${url}`);
+        console.log(`颜值筛选器 ${url}`);
         if (process.argv.includes('--open')) {
             execFile('open', [url], error => {
                 if (error) console.error(`未能自动打开浏览器，请手动访问 ${url}`);

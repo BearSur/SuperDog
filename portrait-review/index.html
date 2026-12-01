@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>头像筛选器 · SuperDog</title>
+    <title>颜值筛选器 · SuperDog</title>
     <link rel="stylesheet" href="/style.css">
     <script src="/app.js" type="module"></script>
 </head>
@@ -11,23 +11,27 @@
     <header class="topbar">
         <div class="topbar-inner">
             <p class="brand">SuperDog <span>头像库</span></p>
-            <button type="button" id="theme" class="secondary" aria-pressed="false">暗色模式</button>
+            <div class="topbar-actions">
+                <button type="button" id="shortcuts" class="secondary" aria-pressed="false">快捷键模式 <span id="shortcuts-state" aria-hidden="true">关</span></button>
+                <button type="button" id="theme" class="secondary" aria-pressed="false">暗色模式</button>
+            </div>
         </div>
     </header>
 
     <main>
         <div class="heading">
-            <h1>头像筛选器</h1>
+            <h1>颜值筛选器</h1>
             <p id="summary" aria-live="polite">正在读取头像库…</p>
         </div>
         <div id="workspace" hidden>
             <div class="toolbar">
                 <label for="filter">查看</label>
                 <select id="filter">
-                    <option value="pending">待筛选</option>
+                    <option value="pending">待评级</option>
                     <option value="all">全部</option>
-                    <option value="accepted">已采纳</option>
-                    <option value="rejected">未采纳</option>
+                    <option value="high">高颜值</option>
+                    <option value="medium">中颜值</option>
+                    <option value="low">低颜值</option>
                 </select>
                 <span id="position"></span>
                 <div class="navigation">
@@ -47,7 +51,7 @@
                 <section class="editor" aria-labelledby="tag-heading">
                     <div class="editor-heading">
                         <h2 id="tag-heading">配图标签</h2>
-                        <span id="decision" class="decision"></span>
+                        <span id="rating-status" class="rating-status"></span>
                     </div>
                     <fieldset id="tags" aria-label="编辑配图标签">
                         <label>外表种族<select name="外表种族"></select></label>
@@ -67,10 +71,11 @@
                     </fieldset>
                     <p id="list-hint" class="hint">其他外貌每行填一个标签。</p>
                     <div class="actions">
-                        <button id="reject" class="secondary reject" type="button">不采纳</button>
-                        <button id="accept" class="accept" type="button">采纳</button>
+                        <button class="rating-high" type="button" data-rating="high"><span>高颜值</span><kbd hidden aria-hidden="true">A</kbd></button>
+                        <button class="rating-medium" type="button" data-rating="medium"><span>中颜值</span><kbd hidden aria-hidden="true">S</kbd></button>
+                        <button class="rating-low" type="button" data-rating="low"><span>低颜值</span><kbd hidden aria-hidden="true">D</kbd></button>
                     </div>
-                    <p class="hint save-hint">选择后保存标签和决定，并显示下一张。</p>
+                    <p class="hint save-hint">选择后保存标签和评级，并显示下一张。</p>
                 </section>
             </div>
             <p id="feedback" class="feedback" role="status"></p>
