@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { readPortraitRequests } from '../superdog-portraits/char-info.mjs';
+import { createPortraitMatcher } from '../superdog-portraits/matcher.mjs';
+import { applyPortraits } from '../superdog-portraits/profiles.mjs';
+
+const appearance = { 外表种族: '人类', 外表性别: '男性', 外表年龄: '青年' };
+const query = { ...appearance, 外表气质: '冷峻', 发型: ['短发'], 发色: '黑色', 衣服着装: ['重甲'] };
+const existingUrl = 'https://example.test/existing.png';
+const imagePath = `/portraits/${'a'.repeat(64)}.png`;
+const imageUrl = `https://127.0.0.1:8787${imagePath}`;
+
+test('外表种族、性别和年龄各自都是硬条件', () => {
+    const match = createPortraitMatcher([{ image: 'one.png', tags: query }]);
+    for (const field of Object.keys(appearance)) {
+        assert.equal(match({ ...query, [field]: '不同' }), null, field);
+        assert.equal(match({ ...query, [field]: null }), null, field);
+    }
+    assert.equal(match(appearance).image, 'one.png');
+});
+
+test('图库里的短发轻甲优先于长发重甲', () => {
+    const lines = readFileSync(new URL('../头像索引.jsonl', import.meta.url), 'utf8').trim().split('\n');
+    const entries = lines.map(JSON.parse);
+    const short = entries.find(entry => entry.image === "头像库/Garion's Portrait Pack - Final Version-92-1-1-1631727502/0024/Medium.png");
+    const long = entries.find(entry => entry.image === '头像库/PW 2/PWMal43/Medium.png');
+    assert.ok(short.tags.发型.includes('短发') && short.tags.衣服着装.includes('轻甲'));
+    assert.ok(long.tags.发型.includes('长发') && long.tags.衣服着装.includes('重甲'));
+    assert.equal(createPortraitMatcher([long, short])(query), short);
+});
+
+test('其他外貌接受自由标签，只在前面的分类打平时决定结果', () => {
+    const features = ['左眼角有火焰状疤痕', '右耳挂一枚衔尾蛇铜环'];
+    const first = { image: 'first.png', tags: { ...query, 其他外貌: ['左眼角有火焰状疤痕'] } };
+    const second = { image: 'second.png', tags: { ...query, 其他外貌: features } };
+    const match = createPortraitMatcher([first, second]);
+    assert.equal(match({ ...query, 其他外貌: features }), second);
+    assert.equal(match(query), first);
+
+    const exactClothes = { ...first, tags: { ...first.tags, 衣服着装: ['轻甲'] } };
+    const compare = createPortraitMatcher([second, exactClothes]);
+    assert.equal(compare({ ...query, 衣服着装: ['轻甲'], 其他外貌: features }), exactClothes);
+});
+
+test('已有主图、相册、远程图库或头像的角色继续使用已有配置', () => {
+    const profiles = {
+        旧格式: existingUrl,
+        主图: { url: existingUrl },
+        封面: { cover_url: existingUrl },
+        图库: { gallery: [{ sources: [existingUrl] }] },
+        远程图库: { gallery_pack_url: 'https://example.test/gallery.json' },
+        只有资料: { metadata: { race: '人类' } },
+    };
+    const variables = {
+        other: 42,
+        char_info: { profiles },
+        status: {
+            externalAvatars: { partners: { 小头像: { url: existingUrl } } },
+            externalGalleries: { partners: { 状态栏相册: { images: [{ url: existingUrl }] } } },
+        },
+    };
+    const requests = [...Object.keys(profiles), '小头像', '状态栏相册', '新角色'].map(name => ({ name, tags: query }));
+    let matches = 0;
+    const updated = applyPortraits(variables, requests, () => { matches++; return imageUrl; });
+    assert.equal(matches, 2);
+    for (const name of ['旧格式', '主图', '封面', '图库', '远程图库']) assert.equal(updated.char_info.profiles[name], profiles[name]);
+    assert.equal(updated.char_info.profiles.只有资料.metadata.race, '人类');
+    assert.equal(updated.char_info.profiles.新角色.url, imageUrl);
+    assert.equal(updated.status.externalAvatars.partners.小头像.url, existingUrl);
+    assert.equal(updated.status.externalAvatars.partners.新角色.url, imageUrl);
+    assert.equal(updated.other, 42);
+    assert.equal(applyPortraits(updated, requests, () => assert.fail('已配图角色再次触发匹配')), updated);
+});
+
+// These integration fixtures use YAML's inline JSON notation. The addon uses Tavern Helper's YAML parser.
+const yaml = { parse(source) {
+    const separator = source.indexOf(':');
+    return { [source.slice(0, separator)]: JSON.parse(source.slice(separator + 1)) };
+} };
+
+function card(name, tags = query) {
+    return `<char_info>\n姓名: ${JSON.stringify(name)}\n配图标签: ${JSON.stringify(tags)}\n技能: 本段: 无效 YAML\n</char_info>`;
+}
+
+test('单独读取姓名和标签，跳过思考、嵌套字段和正文外的面板', () => {
+    const nested = `<char_info>\n姓名: "嵌套"\n技能:\n  配图标签: ${JSON.stringify(query)}\n</char_info>`;
+    const text = `<think>${card('思考')}</think><gametxt>${card('正常')}${nested}</gametxt>${card('正文外')}`;
+    assert.deepEqual(readPortraitRequests(text, yaml), [{ name: '正常', tags: query }]);
+});
+
+test('切换聊天不串写，同一回复只给符合条件的无图角色写入一次', async t => {
+    let serveCatalog;
+    let reply;
+    let saves = 0;
+    let current = { id: '旧聊天', chat: [{ mes: card('旧角色') }], metadata: {} };
+    t.mock.method(globalThis, 'fetch', () => new Promise(resolve => { serveCatalog = resolve; }));
+    globalThis.YAML = yaml;
+    globalThis.SillyTavern = { getContext: () => ({
+        getCurrentChatId: () => current.id,
+        chat: current.chat,
+        chatMetadata: current.metadata,
+        saveMetadataDebounced: () => saves++,
+        eventTypes: { MESSAGE_RECEIVED: 'received' },
+        eventSource: { makeFirst(event, callback) { assert.equal(event, 'received'); reply = callback; } },
+    }) };
+    t.after(() => { delete globalThis.YAML; delete globalThis.SillyTavern; });
+
+    await import('../superdog-portraits/index.js');
+    const old = current;
+    const pending = reply(0);
+    const existing = {
+        char_info: { profiles: { 已有图: { url: existingUrl } } },
+    };
+    current = {
+        id: '新聊天',
+        chat: [{ mes: [card('甲'), card('乙'), card('已有图'), card('缺匹配', { ...query, 外表年龄: '老年' })].join('\n') }],
+        metadata: { variables: existing },
+    };
+    serveCatalog({ ok: true, json: async () => [{ image: imagePath, tags: query }] });
+    await pending;
+    assert.deepEqual(old.metadata, {});
+    assert.equal(current.metadata.variables, existing);
+
+    await reply(0);
+    await reply(0);
+    assert.equal(saves, 1);
+    const { char_info, status } = current.metadata.variables;
+    assert.deepEqual(Object.keys(char_info.profiles).sort(), ['甲', '乙', '已有图'].sort());
+    for (const name of ['甲', '乙']) {
+        assert.equal(char_info.profiles[name].url, imageUrl);
+        assert.equal(status.externalAvatars.partners[name].url, imageUrl);
+    }
+    assert.equal(char_info.profiles.已有图.url, existingUrl);
+});
