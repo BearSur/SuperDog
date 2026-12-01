@@ -59,6 +59,7 @@ let entries = [];
 let visible = [];
 let position = -1;
 let activeFilter = 'pending';
+let lastSavedInPending = null;
 let saving = false;
 
 function readTags(original) {
@@ -90,9 +91,16 @@ window.addEventListener('beforeunload', event => {
     event.returnValue = true;
 });
 
+function previousPortrait() {
+    if (activeFilter !== 'pending') return visible[position - 1];
+    if (lastSavedInPending) return lastSavedInPending;
+    const entry = visible[position];
+    return entry ? entries[entries.indexOf(entry) - 1] : entries.at(-1);
+}
+
 function renderControls() {
     filter.disabled = saving;
-    previous.disabled = saving || position <= 0;
+    previous.disabled = saving || !previousPortrait();
     next.disabled = saving || position < 0 || position >= visible.length - 1;
     tags.disabled = saving;
     reject.disabled = saving;
@@ -146,18 +154,32 @@ filter.addEventListener('change', () => {
         return;
     }
     activeFilter = filter.value;
+    lastSavedInPending = null;
     feedback.textContent = '';
     showFiltered();
 });
 
-function move(offset) {
-    if (!canLeave()) return;
+previous.addEventListener('click', () => {
+    const entry = previousPortrait();
+    if (!entry || !canLeave()) return;
+    lastSavedInPending = null;
     feedback.textContent = '';
-    showPosition(position + offset);
-}
+    const index = visible.indexOf(entry);
+    if (index >= 0) {
+        showPosition(index);
+        return;
+    }
+    activeFilter = 'all';
+    filter.value = activeFilter;
+    showFiltered(entry);
+});
 
-previous.addEventListener('click', () => move(-1));
-next.addEventListener('click', () => move(1));
+next.addEventListener('click', () => {
+    if (!canLeave()) return;
+    lastSavedInPending = null;
+    feedback.textContent = '';
+    showPosition(position + 1);
+});
 
 async function saveDecision(accepted) {
     const entry = visible[position];
@@ -176,6 +198,7 @@ async function saveDecision(accepted) {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
         Object.assign(entry, result);
+        if (activeFilter === 'pending') lastSavedInPending = entry;
         showFiltered(visible[position + 1] ?? entry);
         feedback.textContent = '已保存到头像筛选结果.json。';
     } catch (error) {
