@@ -1,11 +1,13 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, extname, join, relative, sep } from 'node:path';
+import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { subtypeFor } from './caeora-subtypes.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const library = join(project, 'Caeora 免费 Token 素材');
 const compareNames = new Intl.Collator('en', { numeric: true }).compare;
 const imageExtension = /\.(png|jpe?g|gif)$/i;
+const stemOf = path => path.slice(0, path.length - extname(path).length);
 
 async function listImages(directory) {
     const entries = await readdir(directory, { withFileTypes: true });
@@ -16,7 +18,7 @@ async function listImages(directory) {
         if (entry.isDirectory()) images.push(...await listImages(path));
         else if (entry.isFile() && imageExtension.test(entry.name)) images.push(path);
     }
-    return images.sort(compareNames);
+    return images.sort((a, b) => compareNames(stemOf(a), stemOf(b)) || compareNames(a, b));
 }
 
 function variantFor(filename, folders) {
@@ -24,6 +26,24 @@ function variantFor(filename, folders) {
     if (folders.some(folder => /^circles?$/i.test(folder))) return 'circle';
     if (folders.some(folder => /shadow/i.test(folder) && !/^without/i.test(folder))) return 'shadow';
     return 'plain';
+}
+
+function subtypeGroups(folder, groups) {
+    const membership = new Map();
+    let imageIndex = 0;
+    for (const [kind, directory, files] of groups) {
+        const folders = directory.split('/').slice(2);
+        for (const filename of files) {
+            const subtype = kind === 'display' ? undefined : subtypeFor(folder, folders, stemOf(filename));
+            if (subtype !== undefined) {
+                const key = `${kind}/${subtype}`;
+                if (!membership.has(key)) membership.set(key, []);
+                membership.get(key).push(imageIndex);
+            }
+            imageIndex++;
+        }
+    }
+    return [...membership.values()].filter(members => members.length > 1);
 }
 
 const source = await readFile(join(library, '来源.txt'), 'utf8');
@@ -51,9 +71,11 @@ for (const root of roots) {
 }
 
 const catalog = [];
-for (const { name, url, groups } of packs.values()) {
+for (const [folder, { name, url, groups }] of packs) {
     if (!groups.size) throw new Error(`找不到素材包的图片：${name}`);
-    catalog.push({ name, url, groups: [...groups.values()] });
+    const imageGroups = [...groups.values()];
+    const subtypes = subtypeGroups(folder, imageGroups);
+    catalog.push({ name, url, groups: imageGroups, ...(subtypes.length ? { subtypes } : {}) });
 }
 
 const output = join(project, 'Caeora 素材索引.js');

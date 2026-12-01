@@ -50,10 +50,12 @@ button, select { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
-#filters { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 2fr) auto; align-items: end; gap: 8px; padding: 20px 0 8px; }
+#filters { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 2fr) auto auto; align-items: end; gap: 8px; padding: 20px 0 8px; }
 label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
 select, input { width: 100%; min-width: 0; }
 #theme { width: auto; }
+.checkbox { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; cursor: pointer; }
+.checkbox input { width: auto; margin: 0; accent-color: var(--accent); cursor: pointer; }
 #summary { margin: 8px 0 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 195px), 1fr)); gap: 14px; }
 .card { min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
@@ -79,8 +81,9 @@ dialog::backdrop { background: #13100ec0; }
 @media (max-width: 700px) {
     main { width: calc(100% - 24px); }
     header { align-items: start; flex-direction: column; gap: 8px; padding-top: 24px; }
-    #filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+    #filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #filters label:first-child { grid-column: 1 / -1; }
+    #filters button { justify-self: end; }
     #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .card-body { padding: 8px; }
 }
@@ -113,6 +116,7 @@ dialog::backdrop { background: #13100ec0; }
                 <option value="display">展示图</option>
             </select>
         </label>
+        <label class="checkbox"><input id="show-subtypes" type="checkbox">显示子类</label>
         <button type="reset">清除</button>
     </form>
     <p id="summary" aria-live="polite"></p>
@@ -145,6 +149,7 @@ const find = id => document.getElementById(id);
 const query = find('query');
 const packFilter = find('pack');
 const variant = find('variant');
+const showSubtypes = find('show-subtypes');
 const theme = find('theme');
 const summary = find('summary');
 const gallery = find('gallery');
@@ -173,10 +178,17 @@ const assetUrl = path => ['.', 'Caeora 免费 Token 素材', ...path.split('/')]
 const packs = window.caeoraGallery || [];
 const rows = packs.flatMap((pack, packIndex) => {
     packFilter.add(new Option(pack.name, String(packIndex)));
+    const subtypes = new Map();
+    for (const members of pack.subtypes || []) {
+        const key = `${packIndex}/${members[0]}`;
+        for (const index of members) subtypes.set(index, key);
+    }
+    let index = 0;
     return pack.groups.flatMap(([kind, directory, files]) => files.map(filename => {
         const name = readableName(filename);
         return {
             pack, packIndex: String(packIndex), kind, filename, name,
+            subtype: subtypes.get(index++),
             url: assetUrl(`${directory}/${filename}`),
             searchText: normalize([filename, name, directory, pack.name, variantLabels[kind]].join(' ')),
         };
@@ -224,17 +236,32 @@ function cardFor(row) {
     return card;
 }
 
+function firstOfEachSubtype(images) {
+    const seen = new Set();
+    return images.filter(({ subtype }) => {
+        if (subtype === undefined) return true;
+        if (seen.has(subtype)) return false;
+        seen.add(subtype);
+        return true;
+    });
+}
+
 function render() {
     const terms = normalize(query.value).trim().split(/\s+/).filter(Boolean);
     const inScope = rows.filter(row => (!packFilter.value || row.packIndex === packFilter.value)
         && (!variant.value || row.kind === variant.value));
-    const matches = inScope.filter(row => terms.every(term => row.searchText.includes(term)));
+    const visibleScope = showSubtypes.checked ? inScope : firstOfEachSubtype(inScope);
+    let matches = visibleScope;
+    if (terms.length) {
+        matches = inScope.filter(row => terms.every(term => row.searchText.includes(term)));
+        if (!showSubtypes.checked) matches = firstOfEachSubtype(matches);
+    }
     const pages = Math.ceil(matches.length / cardsPerPage);
     page = Math.max(0, Math.min(page, pages - 1));
     const start = page * cardsPerPage;
     const end = Math.min(start + cardsPerPage, matches.length);
     const range = end ? `，显示 ${number.format(start + 1)}–${number.format(end)}` : '';
-    summary.textContent = `匹配 ${number.format(matches.length)} / ${number.format(inScope.length)} 张${range}`;
+    summary.textContent = `匹配 ${number.format(matches.length)} / ${number.format(visibleScope.length)} 张${range}`;
     gallery.replaceChildren(...matches.slice(start, end).map(cardFor));
     empty.hidden = Boolean(matches.length);
     if (!packs.length) empty.textContent = '素材索引无法加载，请将索引文件与浏览页放在同一目录。';
@@ -251,6 +278,7 @@ function update() {
 query.addEventListener('input', update);
 packFilter.addEventListener('change', update);
 variant.addEventListener('change', update);
+showSubtypes.addEventListener('change', update);
 find('filters').addEventListener('submit', event => event.preventDefault());
 find('filters').addEventListener('reset', () => setTimeout(update, 0));
 for (const [id, delta] of [['previous', -1], ['next', 1]]) {
