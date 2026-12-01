@@ -8,6 +8,14 @@
 
 保留项目根目录的 `头像库/` 和 `头像索引.jsonl`，并使用 Node.js 22 或更高版本。
 
+在 Mac 上双击 [安装SuperDog.command](安装SuperDog.command)。脚本会配置本机证书、同步扩展到酒馆 1.18 的 Docker 用户目录，并启动头像服务。首次配置证书时，macOS 可能要求输入管理员密码。
+
+刷新酒馆，确认「SuperDog 自动配图」、酒馆助手和卡内「角色管理库」均已启用，停用旧的「CharInfo 希尔芙立绘示例」，再生成一条带配图标签的新回复。使用时保留终端窗口，之后需要启动服务或更新扩展时，可以再次双击同一个脚本。
+
+其他安装位置可以通过 `SUPERDOG_TAVERN_EXTENSIONS_DIR` 指定用户的 `extensions/` 目录。也可以按下面的步骤手动安装。
+
+## 手动安装
+
 CharInfo v0.3.7 的立绘要求 HTTPS。第一次在 Mac 上运行时，在项目根目录为 `127.0.0.1` 生成浏览器信任的本机证书。 [mkcert 文档](https://github.com/FiloSottile/mkcert#readme)
 
 ```bash
