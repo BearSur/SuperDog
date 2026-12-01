@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -145,5 +146,13 @@ export async function createReviewServer({
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     const server = await createReviewServer();
-    server.listen(port, host, () => console.log(`头像筛选器 http://${host}:${port}`));
+    const url = `http://${host}:${port}/`;
+    server.listen(port, host, () => {
+        console.log(`头像筛选器 ${url}`);
+        if (process.argv.includes('--open')) {
+            execFile('open', [url], error => {
+                if (error) console.error(`未能自动打开浏览器，请手动访问 ${url}`);
+            });
+        }
+    });
 }
