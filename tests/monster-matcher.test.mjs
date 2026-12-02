@@ -29,6 +29,21 @@ test('中文后缀中心语解析：霜原白狼王归狼犬，哥布林犬归�
     assert.equal(goblinPyro.bucketId, '亚人:哥布林');
     assert.equal(goblinPyro.tier, 'medium');
     assert.equal(goblinPyro.nearGroup, '近亲:矮小洞穴怪');
+
+    // 回归：狗头人潜伏者不得因为尾词「潜伏者」被误判为异怪
+    const koboldSkulker = resolveMonsterQueryBucket({ species: ['狗头人潜伏者', '狗头人'], category: '亚人怪物' });
+    assert.equal(koboldSkulker.bucketId, '亚人:狗头人');
+    const koboldResult = matchReal.detailed({
+        具体物种: ['狗头人潜伏者', '狗头人'],
+        怪物大类: '亚人怪物',
+        身体形态: '人形',
+        属性元素: ['剧毒'],
+        战斗定位: ['刺客'],
+        外表气质: '狡诈',
+        其他外貌: ['灰褐短毛', '缺角左耳', '兽皮软甲', '骨刃'],
+    });
+    assert.ok(koboldResult.match);
+    assert.ok(koboldResult.match.buckets.includes('亚人:狗头人'));
 });
 
 test('第一档（严）：动物不串种，库里没有的动物直接留空', () => {

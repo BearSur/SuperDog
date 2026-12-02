@@ -331,7 +331,7 @@ export const BUCKET_DEFINITIONS = [
     {
         id: '异怪:触手多眼',
         tier: 'loose',
-        aliases: ['触手怪', '异怪', '畸变体', '畸变怪', '克苏鲁怪', '多眼怪', '魔眼', '催眠魔眼', '眼魔', '眼球怪', '漂浮眼球', '大脑怪', '噬脑怪', '夺心魔', '絮语魔怪', '修格斯', '阿波利斯', '食腐兽', '潜伏者', '披风怪', '绳魔', '触须怪', '肉团怪', '畸形怪', '深渊异形', '暗影异形'],
+        aliases: ['触手怪', '异怪', '畸变体', '畸变怪', '克苏鲁怪', '多眼怪', '魔眼', '催眠魔眼', '眼魔', '眼球怪', '漂浮眼球', '大脑怪', '噬脑怪', '夺心魔', '絮语魔怪', '修格斯', '阿波利斯', '食腐兽', '披风怪', '绳魔', '触须怪', '肉团怪', '畸形怪', '深渊异形', '暗影异形'],
         enPatterns: [/\baberration\b/i, /\btentacle\b/i, /\bshoggoth\b/i, /\bgibbering\b/i, /\botyugh\b/i, /\baboleth\b/i, /\bbehir\b/i, /\broper\b/i, /\bcloaker\b/i, /\bflumph\b/i, /\bgug\b/i, /\bintellect devourer\b/i, /\bmind flayer\b/i, /\bdarkmantle\b/i, /\bdestrachan\b/i, /\bdrakauthix\b/i, /\bfaceless\b/i],
     },
     {
@@ -390,7 +390,8 @@ export function areBodyFormsCompatible(bucketId, queryForm, entryForm) {
 const STRIPPABLE_SUFFIXES = [
     '首领', '领主', '酋长', '统领', '头目', '精英', '冠军', '霸主', '主宰',
     '战士', '骑士', '法师', '萨满', '祭司', '牧师', '射手', '弓手', '弓箭手',
-    '刺客', '盗贼', '斥候', '侦察兵', '卫兵', '守卫', '护卫', '士兵', '突击兵',
+    '刺客', '盗贼', '斥候', '侦察兵', '潜伏者', '潜行者', '伏击者', '暗杀者', '猎手', '猎人', '游侠', '掠夺者', '折磨者',
+    '卫兵', '守卫', '护卫', '哨兵', '士兵', '突击兵',
     '纵火者', '纵火犯', '战歌者', '巫医', '术士', '巫师', '拾荒者', '教徒', '鞭手', '佣兵',
     '幼体', '幼崽', '雏体', '成年体', '成体', '古体', '巨兽', '魔兽', '魔物', '怪物', '王', '后', '怪', '兽', '魔',
 ].sort((a, b) => b.length - a.length);
@@ -550,33 +551,35 @@ export function resolveMonsterQueryBucket({ species = [], category = '', element
         return null; // 纯元素但连属性都没说清，严档留空
     }
 
-    // B. 逐个尝试具体物种词（优先精确词，再上位词）
-    for (const term of speciesList) {
-        const hit = matchSingleSpeciesTerm(term);
-        if (hit) {
-            // 如果物种同时带亡灵特征词 + 动物词（如“骷髅鳄鱼”），先判死灵外壳再判动物
-            if (normCategory === '亡灵' && !hit.def.id.startsWith('亡灵:')) {
-                if (/骷髅|骸骨|白骨|骨/.test(term)) {
-                    const skel = BUCKET_BY_ID.get('亡灵:骷髅');
-                    return { bucketId: skel.id, tier: skel.tier, nearGroup: null, fromCategoryFallback: false, matchedTerm: term };
-                }
-                if (/僵尸|丧尸|食尸鬼|腐尸|尸/.test(term)) {
-                    const rot = BUCKET_BY_ID.get('亡灵:腐尸');
-                    return { bucketId: rot.id, tier: rot.tier, nearGroup: null, fromCategoryFallback: false, matchedTerm: term };
-                }
-                if (/幽灵|怨灵|魂|灵体|女妖/.test(term)) {
-                    const ghost = BUCKET_BY_ID.get('亡灵:幽灵');
-                    return { bucketId: ghost.id, tier: ghost.tier, nearGroup: null, fromCategoryFallback: false, matchedTerm: term };
-                }
+    // B. 先对全部物种词做精确/剥后缀匹配，再做尾词匹配（防止泛后缀抢占后面更准确的物种大名）
+    const hits = speciesList
+        .map(term => ({ term, hit: matchSingleSpeciesTerm(term) }))
+        .filter(item => item.hit);
+    const chosen = hits.find(item => item.hit.matchedBy === 'exact' || item.hit.matchedBy === 'stripped') ?? hits[0];
+    if (chosen) {
+        const { term, hit } = chosen;
+        // 如果物种同时带亡灵特征词 + 动物词（如“骷髅鳄鱼”），先判死灵外壳再判动物
+        if (normCategory === '亡灵' && !hit.def.id.startsWith('亡灵:')) {
+            if (/骷髅|骸骨|白骨|骨/.test(term)) {
+                const skel = BUCKET_BY_ID.get('亡灵:骷髅');
+                return { bucketId: skel.id, tier: skel.tier, nearGroup: null, fromCategoryFallback: false, matchedTerm: term };
             }
-            return {
-                bucketId: hit.def.id,
-                tier: hit.def.tier,
-                nearGroup: hit.def.nearGroup ?? null,
-                fromCategoryFallback: false,
-                matchedTerm: hit.term,
-            };
+            if (/僵尸|丧尸|食尸鬼|腐尸|尸/.test(term)) {
+                const rot = BUCKET_BY_ID.get('亡灵:腐尸');
+                return { bucketId: rot.id, tier: rot.tier, nearGroup: null, fromCategoryFallback: false, matchedTerm: term };
+            }
+            if (/幽灵|怨灵|魂|灵体|女妖/.test(term)) {
+                const ghost = BUCKET_BY_ID.get('亡灵:幽灵');
+                return { bucketId: ghost.id, tier: ghost.tier, nearGroup: null, fromCategoryFallback: false, matchedTerm: term };
+            }
         }
+        return {
+            bucketId: hit.def.id,
+            tier: hit.def.tier,
+            nearGroup: hit.def.nearGroup ?? null,
+            fromCategoryFallback: false,
+            matchedTerm: hit.term,
+        };
     }
 
     // C. 物种词全部未命中：只允许第三档（松）的大类回退，第一/二档直接留空
