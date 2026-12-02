@@ -1,8 +1,8 @@
 # SuperDog 自动配图
 
-这是一个给自动生成的角色选择头像和立绘的 SillyTavern 扩展，目前主要适配「命定之诗」的 CharInfo v0.3.7。
+这是一个给自动生成的角色和怪物选择头像和立绘的 SillyTavern 扩展，目前主要适配「命定之诗」的 CharInfo v0.3.7。
 
-在你的世界书中按 [配图标签格式](sillytavern/配图标签格式.md) 约定模型输出。扩展只处理新回复中的 `<char_info>`，匹配到图片后把链接写到当前聊天的角色档案和小头像。已有图片配置的角色会跳过。
+在你的世界书中按 [配图标签格式](sillytavern/配图标签格式.md) 约定模型输出，也可以直接导入现成的双轨世界书 [SuperDog-配图标签世界书-含怪物.json](examples/SuperDog-配图标签世界书-含怪物.json)（原纯人物测试版仍保留在 [SuperDog-配图标签测试世界书.json](examples/SuperDog-配图标签测试世界书.json)）。扩展只处理新回复中的 `<char_info>`，向本机服务 `POST /match` 请求匹配人类或怪物立绘，把链接写到当前聊天的角色档案和小头像。已有图片配置的角色会跳过。
 
 ## 本机安装
 
@@ -52,6 +52,7 @@ node sillytavern/server.mjs
 ## 素材浏览
 
 - `collections/portraits/` 收录头像索引、标签规范和本机的头像浏览、识图对比页面。
+- `collections/monsters/` 收录只读合并 PF2E、魔兽图鉴与 Pathfinder-FR 生成的独立怪物融合索引副本 `怪物融合索引.jsonl`（不改动各原索引）。源索引更新后可运行 `node collections/monsters/build-monster-index.mjs` 重新生成。
 - Pathfinder-FR 原图、透明版和各版复核页放在 `collections/pathfinder-fr/`。[怪物浏览](collections/pathfinder-fr/怪物浏览.html)
 - 魔兽立绘、NAI 提示词和质检索引放在 `collections/bestiary/`。[魔兽图鉴浏览](collections/bestiary/魔兽图鉴浏览.html)
 - Caeora 图鉴默认显示无阴影版本，每组已识别的子类只显示第一张。勾选「显示子类」可浏览组内其他图片，也可以按素材包筛选、按文件名搜索和切换图片变体。[Caeora 素材浏览](collections/caeora/Caeora%20素材浏览.html)
