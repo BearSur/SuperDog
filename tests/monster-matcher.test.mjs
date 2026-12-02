@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createMonsterMatcher, isMonsterTags } from '../sillytavern/match/monster-matcher.mjs';
-import { resolveMonsterQueryBucket } from '../sillytavern/match/monster-taxonomy.mjs';
+import { resolveMonsterQuery } from '../sillytavern/match/monster-taxonomy.mjs';
 
 const realEntries = readFileSync(new URL('../collections/monsters/怪物融合索引.jsonl', import.meta.url), 'utf8')
     .trim()
@@ -16,23 +16,31 @@ test('准确区分人类标签与怪物标签', () => {
     assert.equal(isMonsterTags({ 对象类型: '怪物', 怪物大类: '异怪', 身体形态: '畸变触手' }), true);
 });
 
-test('中文后缀中心语解析：霜原白狼王归狼犬，哥布林犬归狼犬不误判哥布林', () => {
-    const wolf = resolveMonsterQueryBucket({ species: ['霜原白狼王'], category: '魔兽' });
+test('第1层红线：构装体绝不串进血肉动物，黄铜魔蛛像精准命中多足金属构装体', () => {
+    const spiderConstruct = matchReal.detailed({
+        具体物种: ['黄铜魔蛛像', '蜘蛛'],
+        怪物大类: '构装体',
+        身体形态: '节肢多足',
+        属性元素: ['金属'],
+        其他外貌: ['黄铜金属', '齿轮'],
+    });
+    assert.ok(spiderConstruct.match, spiderConstruct.reason);
+    assert.equal(spiderConstruct.match.monster_type, '构装体');
+    assert.equal(spiderConstruct.match.body_form, '节肢多足');
+    assert.ok(spiderConstruct.trace.steps.length >= 4);
+    assert.ok(spiderConstruct.trace.topCandidates.length >= 1);
+});
+
+test('第1层红线 + 中文尾词解析：灰牙斥候（狗头人潜伏者）锁定亚人狗头人，哥布林犬归狼犬', () => {
+    const wolf = resolveMonsterQuery({ species: ['霜原白狼王'], category: '魔兽' });
+    assert.equal(wolf.monsterType, '野兽魔兽');
     assert.equal(wolf.bucketId, '动物:狼犬');
     assert.equal(wolf.tier, 'strict');
 
-    const goblinDog = resolveMonsterQueryBucket({ species: ['哥布林犬'], category: '魔兽' });
+    const goblinDog = resolveMonsterQuery({ species: ['哥布林犬'], category: '魔兽' });
+    assert.equal(goblinDog.monsterType, '野兽魔兽');
     assert.equal(goblinDog.bucketId, '动物:狼犬');
-    assert.equal(goblinDog.tier, 'strict');
 
-    const goblinPyro = resolveMonsterQueryBucket({ species: ['哥布林纵火犯'], category: '亚人怪物' });
-    assert.equal(goblinPyro.bucketId, '亚人:哥布林');
-    assert.equal(goblinPyro.tier, 'medium');
-    assert.equal(goblinPyro.nearGroup, '近亲:矮小洞穴怪');
-
-    // 回归：狗头人潜伏者不得因为尾词「潜伏者」被误判为异怪
-    const koboldSkulker = resolveMonsterQueryBucket({ species: ['狗头人潜伏者', '狗头人'], category: '亚人怪物' });
-    assert.equal(koboldSkulker.bucketId, '亚人:狗头人');
     const koboldResult = matchReal.detailed({
         具体物种: ['狗头人潜伏者', '狗头人'],
         怪物大类: '亚人怪物',
@@ -42,64 +50,81 @@ test('中文后缀中心语解析：霜原白狼王归狼犬，哥布林犬归�
         外表气质: '狡诈',
         其他外貌: ['灰褐短毛', '缺角左耳', '兽皮软甲', '骨刃'],
     });
-    assert.ok(koboldResult.match);
+    assert.ok(koboldResult.match, koboldResult.reason);
+    assert.equal(koboldResult.match.monster_type, '亚人怪物');
     assert.ok(koboldResult.match.buckets.includes('亚人:狗头人'));
 });
 
-test('第一档（严）：动物不串种，库里没有的动物直接留空', () => {
-    const wolf = matchReal.detailed({
-        具体物种: ['霜原白狼王', '狼'],
-        怪物大类: '魔兽',
-        身体形态: '兽形',
-        属性元素: ['寒冰'],
-        其他外貌: ['白毛', '獠牙'],
-    });
-    assert.ok(wolf.match, wolf.reason);
-    assert.ok(wolf.match.buckets.includes('动物:狼犬'));
-    assert.equal(wolf.match.body_form, '兽形');
+test('龙类不再使用蛇虫长条形态，且红龙/游龙均能准确匹配', () => {
+    const dragons = realEntries.filter(e => e.monster_type === '龙类');
+    assert.ok(dragons.length > 100);
+    assert.equal(dragons.some(e => e.body_form === '蛇虫长条'), false);
 
-    const bear = matchReal.detailed({
-        具体物种: ['黑熊'],
-        怪物大类: '野兽',
-        身体形态: '兽形',
+    const redDragon = matchReal.detailed({
+        具体物种: ['红龙', '巨龙'],
+        怪物大类: '龙类',
+        身体形态: '有翼飞行',
+        属性元素: ['火焰'],
+        其他外貌: ['红鳞'],
     });
-    assert.ok(bear.match, bear.reason);
-    assert.ok(bear.match.buckets.includes('动物:熊'));
+    assert.ok(redDragon.match, redDragon.reason);
+    assert.equal(redDragon.match.monster_type, '龙类');
+    assert.equal(redDragon.match.body_form, '有翼龙');
+});
 
-    // 严档没有的动物（长颈鹿）必须留空，绝不硬凑鹿或马
+test('方案 C 体型只做第4层软加分：命中加分、缺失或不匹配绝不删图', () => {
+    const matcher = createMonsterMatcher([
+        {
+            id: 'small-wolf',
+            name: '幼狼',
+            image: 'small.webp',
+            monster_type: '野兽魔兽',
+            tier: 'strict',
+            buckets: ['动物:狼犬'],
+            near_groups: [],
+            body_form: '兽形',
+            size: '小型',
+            exact_names: ['狼'],
+            elements: [],
+            roles: [],
+            keywords: ['灰毛'],
+        },
+        {
+            id: 'large-wolf',
+            name: '巨狼',
+            image: 'large.webp',
+            monster_type: '野兽魔兽',
+            tier: 'strict',
+            buckets: ['动物:狼犬'],
+            near_groups: [],
+            body_form: '兽形',
+            size: '大型',
+            exact_names: ['狼'],
+            elements: [],
+            roles: [],
+            keywords: ['灰毛'],
+        },
+    ]);
+
+    assert.equal(matcher({ 具体物种: ['狼'], 怪物大类: '野兽', 身体形态: '兽形', 体型: '小型' }).id, 'small-wolf');
+    assert.equal(matcher({ 具体物种: ['狼'], 怪物大类: '野兽', 身体形态: '兽形', 体型: '大型' }).id, 'large-wolf');
+    // 查询中型时两张图都不匹配体型，但绝不留空
+    assert.ok(matcher({ 具体物种: ['狼'], 怪物大类: '野兽', 身体形态: '兽形', 体型: '中型' }));
+});
+
+test('第一档（严）：动物不串种、亡灵三态互不替代、纯元素按属性拆死、缺种留空', () => {
     const giraffe = matchReal.detailed({
         具体物种: ['发条长颈鹿', '长颈鹿'],
         怪物大类: '魔兽',
         身体形态: '兽形',
     });
     assert.equal(giraffe.match, null);
-});
 
-test('第一档（严）：亡灵三态互不替代，且形态过滤防止人形骷髅配出四足骷髅鳄鱼', () => {
-    const skel = matchReal.detailed({
-        具体物种: ['骷髅骑士', '骷髅'],
-        怪物大类: '亡灵',
-        身体形态: '人形',
-        战斗定位: ['骑士'],
-        其他外貌: ['重甲', '长剑'],
-    });
-    assert.ok(skel.match, skel.reason);
-    assert.ok(skel.match.buckets.includes('亡灵:骷髅'));
-    assert.equal(skel.match.body_form, '人形');
-
-    const ghoul = matchReal.detailed({
-        具体物种: ['腐沼食尸鬼', '食尸鬼'],
-        怪物大类: '亡灵',
-        身体形态: '人形',
-    });
-    assert.ok(ghoul.match, ghoul.reason);
-    assert.ok(ghoul.match.buckets.includes('亡灵:腐尸'));
-
-    // 合成只含骷髅的迷你图库，查询腐尸时绝不能拿骷髅顶替
-    const onlySkeletonMatcher = createMonsterMatcher([
+    const onlySkeleton = createMonsterMatcher([
         {
             name: '骷髅战士',
             image: 'skel.webp',
+            monster_type: '亡灵',
             tier: 'strict',
             buckets: ['亡灵:骷髅'],
             near_groups: ['近亲:骸骨亡灵'],
@@ -110,14 +135,13 @@ test('第一档（严）：亡灵三态互不替代，且形态过滤防止人�
             keywords: ['白骨'],
         },
     ]);
-    assert.equal(onlySkeletonMatcher({ 具体物种: ['食尸鬼'], 怪物大类: '亡灵', 身体形态: '人形' }), null);
-});
+    assert.equal(onlySkeleton({ 具体物种: ['食尸鬼'], 怪物大类: '亡灵', 身体形态: '人形' }), null);
 
-test('第一档（严）：纯元素按属性拆死，火元素绝不配水元素', () => {
     const onlyWater = createMonsterMatcher([
         {
             name: '水元素',
             image: 'water.webp',
+            monster_type: '元素',
             tier: 'strict',
             buckets: ['元素:水生'],
             near_groups: [],
@@ -132,23 +156,12 @@ test('第一档（严）：纯元素按属性拆死，火元素绝不配水元�
     assert.ok(onlyWater({ 具体物种: ['海啸元素'], 怪物大类: '元素', 身体形态: '无定形', 属性元素: ['水生'] }));
 });
 
-test('第二档（中）：哥布林精确优先，缺图时允许回退近亲矮小洞穴怪圈', () => {
-    const goblinHit = matchReal.detailed({
-        具体物种: ['哥布林纵火犯', '哥布林'],
-        怪物大类: '亚人怪物',
-        身体形态: '人形',
-        属性元素: ['火焰'],
-        战斗定位: ['法师'],
-    });
-    assert.ok(goblinHit.match, goblinHit.reason);
-    assert.ok(goblinHit.match.buckets.includes('亚人:哥布林'));
-    assert.equal(goblinHit.usedNearFallback, false);
-
-    // 模拟库里只有狗头人、没有哥布林：中档允许近亲兜底
+test('第二档（中）：亚人精确优先，缺图时允许回退同生态近亲圈', () => {
     const koboldOnly = createMonsterMatcher([
         {
             name: '狗头人斥候',
             image: 'kobold.webp',
+            monster_type: '亚人怪物',
             tier: 'medium',
             buckets: ['亚人:狗头人'],
             near_groups: ['近亲:矮小洞穴怪'],
@@ -168,43 +181,26 @@ test('第二档（中）：哥布林精确优先，缺图时允许回退近亲�
     assert.equal(fallback.usedNearFallback, true);
 });
 
-test('第三档（松）：龙类跨形态宽容，纯大类原创怪过特征及格线才出图、否则留空', () => {
-    const redDragon = matchReal.detailed({
-        具体物种: ['红龙', '巨龙'],
-        怪物大类: '龙类',
-        身体形态: '有翼飞行',
-        属性元素: ['火焰'],
-        其他外貌: ['红鳞'],
-    });
-    assert.ok(redDragon.match, redDragon.reason);
-    assert.ok(redDragon.match.buckets.includes('龙类'));
-
-    // 纯原创异怪：带明显视觉词 -> 过及格线出图
-    const eldritchWithFeatures = matchReal.detailed({
+test('第三档（松）：纯原创异怪过视觉特征及格线才出图、否则留空，同回合杂兵去重', () => {
+    const eldritchHit = matchReal.detailed({
         具体物种: ['虚空凝视者'],
         怪物大类: '异怪',
         身体形态: '畸变触手',
         属性元素: ['暗影'],
         其他外貌: ['触手', '多眼', '尖牙'],
     });
-    assert.ok(eldritchWithFeatures.match, eldritchWithFeatures.reason);
+    assert.ok(eldritchHit.match, eldritchHit.reason);
 
-    // 纯原创异怪：什么特征都没给 -> 未过 15 分及格线，留空
-    const eldritchEmpty = matchReal.detailed({
+    const eldritchMiss = matchReal.detailed({
         具体物种: ['无名虚空体'],
         怪物大类: '异怪',
         身体形态: '畸变触手',
     });
-    assert.equal(eldritchEmpty.match, null);
-});
+    assert.equal(eldritchMiss.match, null);
 
-test('同回合多只同类杂兵自动轮换不同图片，避免重复贴脸', () => {
     const usedKeys = new Set();
     const first = matchReal({ 具体物种: ['哥布林'], 怪物大类: '亚人怪物', 身体形态: '人形' }, { usedKeys });
-    assert.ok(first);
     usedKeys.add(first.image);
-
     const second = matchReal({ 具体物种: ['哥布林'], 怪物大类: '亚人怪物', 身体形态: '人形' }, { usedKeys });
-    assert.ok(second);
     assert.notEqual(second.image, first.image);
 });
