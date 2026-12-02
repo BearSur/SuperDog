@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createBatchMatcher, loadCatalog, loadMonsterCatalog } from '../sillytavern/server.mjs';
 import { readPortraitRequests } from '../sillytavern/superdog-portraits/char-info.mjs';
 import { createPortraitMatcher } from '../sillytavern/superdog-portraits/matcher.mjs';
 import { applyPortraits } from '../sillytavern/superdog-portraits/profiles.mjs';
 
 const appearance = { 外表种族: '人类', 外表性别: '男性', 外表年龄: '青年' };
 const query = { ...appearance, 外表气质: '冷峻', 发型: ['短发'], 发色: '黑色', 衣服着装: ['重甲'] };
+const monsterQuery = { 具体物种: ['哥布林战士', '哥布林'], 怪物大类: '亚人怪物', 身体形态: '人形', 战斗定位: ['战士'] };
 const existingUrl = 'https://example.test/existing.png';
 const imagePath = `/portraits/${'a'.repeat(64)}.png`;
+const monsterPath = `/monsters/${'b'.repeat(64)}.webp`;
 const imageUrl = `https://127.0.0.1:8787${imagePath}`;
+const monsterUrl = `https://127.0.0.1:8787${monsterPath}`;
 
 test('外表种族、性别和年龄各自都是硬条件', () => {
     const match = createPortraitMatcher([{ image: 'one.png', tags: query }]);
@@ -89,12 +93,17 @@ test('单独读取姓名和标签，跳过思考、嵌套字段和正文外的�
     assert.deepEqual(readPortraitRequests(text, yaml), [{ name: '正常', tags: query }]);
 });
 
-test('切换聊天不串写，同一回复只给符合条件的无图角色写入一次', async t => {
-    let serveCatalog;
+test('切换聊天不串写，同一回复可同时配人类和怪物且保护已有图', async t => {
+    const pendingFetches = [];
     let reply;
     let saves = 0;
     let current = { id: '旧聊天', chat: [{ mes: card('旧角色') }], metadata: {} };
-    t.mock.method(globalThis, 'fetch', () => new Promise(resolve => { serveCatalog = resolve; }));
+    t.mock.method(globalThis, 'fetch', (url, init) => {
+        assert.equal(String(url), 'https://127.0.0.1:8787/match');
+        assert.equal(init.method, 'POST');
+        const body = JSON.parse(init.body);
+        return new Promise(resolve => { pendingFetches.push({ body, resolve }); });
+    });
     globalThis.YAML = yaml;
     globalThis.SillyTavern = { getContext: () => ({
         getCurrentChatId: () => current.id,
@@ -108,28 +117,91 @@ test('切换聊天不串写，同一回复只给符合条件的无图角色写�
 
     await import('../sillytavern/superdog-portraits/index.js');
     const old = current;
-    const pending = reply(0);
+    const pendingOld = reply(0);
     const existing = {
         char_info: { profiles: { 已有图: { url: existingUrl } } },
     };
     current = {
         id: '新聊天',
-        chat: [{ mes: [card('甲'), card('乙'), card('已有图'), card('缺匹配', { ...query, 外表年龄: '老年' })].join('\n') }],
+        chat: [{ mes: [
+            card('甲'),
+            card('哥布林杂兵', monsterQuery),
+            card('已有图'),
+            card('缺匹配', { ...query, 外表年龄: '老年' }),
+        ].join('\n') }],
         metadata: { variables: existing },
     };
-    serveCatalog({ ok: true, json: async () => [{ image: imagePath, tags: query }] });
-    await pending;
+    assert.equal(pendingFetches.length, 1);
+    pendingFetches.shift().resolve({
+        ok: true,
+        json: async () => ({ results: [{ name: '旧角色', kind: 'human', url: imagePath }] }),
+    });
+    await pendingOld;
     assert.deepEqual(old.metadata, {});
     assert.equal(current.metadata.variables, existing);
 
-    await reply(0);
-    await reply(0);
+    const pendingNew = reply(0);
+    assert.equal(pendingFetches.length, 1);
+    const sent = pendingFetches.shift();
+    assert.deepEqual(sent.body.requests.map(r => r.name), ['甲', '哥布林杂兵', '缺匹配']);
+    sent.resolve({
+        ok: true,
+        json: async () => ({
+            results: [
+                { name: '甲', kind: 'human', url: imagePath },
+                { name: '哥布林杂兵', kind: 'monster', url: monsterPath },
+                { name: '缺匹配', kind: 'human', url: null },
+            ],
+        }),
+    });
+    await pendingNew;
+
+    // 再次触发同一回复时，只有「缺匹配」仍无图；已有图的甲/哥布林杂兵不再重复请求
+    const pendingAgain = reply(0);
+    assert.equal(pendingFetches.length, 1);
+    const sentAgain = pendingFetches.shift();
+    assert.deepEqual(sentAgain.body.requests.map(r => r.name), ['缺匹配']);
+    sentAgain.resolve({ ok: true, json: async () => ({ results: [{ name: '缺匹配', kind: 'human', url: null }] }) });
+    await pendingAgain;
+
     assert.equal(saves, 1);
     const { char_info, status } = current.metadata.variables;
-    assert.deepEqual(Object.keys(char_info.profiles).sort(), ['甲', '乙', '已有图'].sort());
-    for (const name of ['甲', '乙']) {
-        assert.equal(char_info.profiles[name].url, imageUrl);
-        assert.equal(status.externalAvatars.partners[name].url, imageUrl);
-    }
+    assert.deepEqual(Object.keys(char_info.profiles).sort(), ['甲', '哥布林杂兵', '已有图'].sort());
+    assert.equal(char_info.profiles.甲.url, imageUrl);
+    assert.equal(status.externalAvatars.partners.甲.url, imageUrl);
+    assert.equal(char_info.profiles.哥布林杂兵.url, monsterUrl);
+    assert.equal(status.externalAvatars.partners.哥布林杂兵.url, monsterUrl);
     assert.equal(char_info.profiles.已有图.url, existingUrl);
+});
+
+test('服务端批量匹配能同时加载本机人类库与怪物库，并正确分流与去重', async () => {
+    const [humanCatalog, monsterCatalog] = await Promise.all([loadCatalog(), loadMonsterCatalog()]);
+    assert.ok(humanCatalog.entries.length > 0);
+    assert.ok(monsterCatalog.entries.length > 1000);
+
+    const logs = [];
+    const matchBatch = createBatchMatcher({
+        humanEntries: humanCatalog.entries,
+        monsterEntries: monsterCatalog.entries,
+        logger: { log: msg => logs.push(msg) },
+    });
+
+    const results = matchBatch([
+        { name: '伊莱', tags: query },
+        { name: '哥布林甲', tags: monsterQuery },
+        { name: '哥布林乙', tags: monsterQuery },
+        { name: '发条长颈鹿', tags: { 具体物种: ['发条长颈鹿', '长颈鹿'], 怪物大类: '魔兽', 身体形态: '兽形' } },
+    ]);
+
+    assert.equal(results.length, 4);
+    assert.equal(results[0].kind, 'human');
+    assert.match(results[0].url, /^\/portraits\/[a-f0-9]{64}\.[a-z]+$/);
+    assert.equal(results[1].kind, 'monster');
+    assert.match(results[1].url, /^\/monsters\/[a-f0-9]{64}\.[a-z]+$/);
+    assert.equal(results[2].kind, 'monster');
+    assert.match(results[2].url, /^\/monsters\/[a-f0-9]{64}\.[a-z]+$/);
+    assert.notEqual(results[1].url, results[2].url);
+    assert.equal(results[3].kind, 'monster');
+    assert.equal(results[3].url, null);
+    assert.equal(logs.length, 4);
 });

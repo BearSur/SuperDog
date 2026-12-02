@@ -36,7 +36,7 @@ export function applyPortraits(variables, requests, matchImage) {
 
     for (const { name, tags } of requests) {
         if (updatedProfiles.has(name) || hasConfiguredImage(variables, name)) continue;
-        const url = matchImage(tags);
+        const url = matchImage(tags, name);
         if (!url) continue;
 
         updatedProfiles.set(name, { schema_version: 2, ...own(profiles, name), url });

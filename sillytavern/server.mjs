@@ -1,14 +1,23 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createMonsterMatcher, isMonsterTags } from './match/monster-matcher.mjs';
+import { createPortraitMatcher } from './superdog-portraits/matcher.mjs';
 
+const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const portraitDirectory = fileURLToPath(new URL('../collections/portraits/', import.meta.url));
+const defaultMonsterIndex = fileURLToPath(new URL('../collections/monsters/怪物融合索引.jsonl', import.meta.url));
 const mimeTypes = new Map([
     ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
     ['.gif', 'image/gif'], ['.avif', 'image/avif'],
 ]);
+
+function isInsideRoot(root, file) {
+    const rel = relative(root, file);
+    return Boolean(rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
 
 export async function loadCatalog(directory = portraitDirectory) {
     const root = await realpath(resolve(directory, '头像库'));
@@ -28,8 +37,7 @@ export async function loadCatalog(directory = portraitDirectory) {
             if (error.code === 'ENOENT') continue;
             throw error;
         }
-        const pathInLibrary = relative(root, file);
-        if (!pathInLibrary || pathInLibrary === '..' || pathInLibrary.startsWith(`..${sep}`) || isAbsolute(pathInLibrary)) continue;
+        if (!isInsideRoot(root, file)) continue;
         if (!(await stat(file)).isFile()) continue;
 
         const url = `/portraits/${entry.sha256}${extension}`;
@@ -41,6 +49,81 @@ export async function loadCatalog(directory = portraitDirectory) {
     return { entries, files };
 }
 
+export async function loadMonsterCatalog(indexPath = defaultMonsterIndex, rootDir = repoRoot) {
+    if (!indexPath || !existsSync(indexPath)) {
+        return { entries: [], files: new Map() };
+    }
+
+    const allowedRootCandidates = [
+        resolve(rootDir, 'collections'),
+        resolve(rootDir, 'token2/portraits'),
+        resolve(rootDir, 'pf2e-token-pack/portraits'),
+    ];
+    const allowedRoots = [];
+    for (const candidate of allowedRootCandidates) {
+        if (!existsSync(candidate)) continue;
+        allowedRoots.push(await realpath(candidate));
+    }
+
+    const lines = (await readFile(indexPath, 'utf8')).split(/\r?\n/);
+    const entries = [];
+    const files = new Map();
+
+    for (const line of lines.filter(line => line.trim())) {
+        const entry = JSON.parse(line);
+        const extension = extname(entry.image || '').toLowerCase();
+        if (!mimeTypes.has(extension) || !/^[a-f0-9]{64}$/.test(entry.sha256 || '')) continue;
+
+        let file;
+        try {
+            file = await realpath(resolve(rootDir, entry.image));
+        } catch (error) {
+            if (error.code === 'ENOENT') continue;
+            throw error;
+        }
+        if (!allowedRoots.some(root => isInsideRoot(root, file))) continue;
+        if (!(await stat(file)).isFile()) continue;
+
+        const url = `/monsters/${entry.sha256}${extension}`;
+        if (!files.has(url)) files.set(url, { path: file, contentType: mimeTypes.get(extension) });
+        entries.push({ ...entry, url });
+    }
+
+    return { entries, files };
+}
+
+export function createBatchMatcher({ humanEntries = [], monsterEntries = [], logger = console }) {
+    const matchHuman = createPortraitMatcher(humanEntries);
+    const matchMonster = createMonsterMatcher(monsterEntries);
+
+    return (requests = []) => {
+        const usedMonsterUrls = new Set();
+        const results = [];
+
+        for (const item of Array.isArray(requests) ? requests : []) {
+            const name = typeof item?.name === 'string' ? item.name.trim() : '';
+            const tags = item?.tags;
+            if (!name || !tags || typeof tags !== 'object' || Array.isArray(tags)) continue;
+
+            if (isMonsterTags(tags)) {
+                const detail = matchMonster.detailed(tags, { usedKeys: usedMonsterUrls });
+                const url = detail.match?.url ?? null;
+                if (url) usedMonsterUrls.add(url);
+                logger?.log?.(`[SuperDog][怪物${url ? '命中' : '留空'}] ${name} -> ${detail.reason}`);
+                results.push({ name, kind: 'monster', url, reason: detail.reason });
+            } else {
+                const matched = matchHuman(tags);
+                const url = matched?.url ?? null;
+                const reason = url ? `命中人类立绘(${matched.image})` : '未找到满足种族/性别/年龄的人类立绘，留空';
+                logger?.log?.(`[SuperDog][人类${url ? '命中' : '留空'}] ${name} -> ${reason}`);
+                results.push({ name, kind: 'human', url, reason });
+            }
+        }
+
+        return results;
+    };
+}
+
 function allowLocalOrigin(request, response) {
     const origin = request.headers.origin;
     if (!origin) return;
@@ -49,10 +132,27 @@ function allowLocalOrigin(request, response) {
 
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
-    response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     if (request.headers['access-control-request-private-network'] === 'true') {
         response.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
+}
+
+async function readJsonBody(request, maxBytes = 256 * 1024) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+        size += chunk.length;
+        if (size > maxBytes) {
+            const error = new Error('Request body too large');
+            error.statusCode = 413;
+            throw error;
+        }
+        chunks.push(chunk);
+    }
+    const raw = Buffer.concat(chunks).toString('utf8');
+    return JSON.parse(raw || '{}');
 }
 
 export async function servePortraitImage(request, response, image) {
@@ -73,16 +173,47 @@ export async function servePortraitImage(request, response, image) {
     }
 }
 
-export async function createPortraitServer({ directory, tls }) {
-    const { entries, files } = await loadCatalog(directory);
-    const catalog = JSON.stringify(entries.map(({ url, tags }) => ({ image: url, tags })));
+export async function createPortraitServer({
+    directory,
+    monsterIndexPath = defaultMonsterIndex,
+    rootDir = repoRoot,
+    tls,
+    logger = console,
+}) {
+    const [humanCatalog, monsterCatalog] = await Promise.all([
+        loadCatalog(directory),
+        loadMonsterCatalog(monsterIndexPath, rootDir),
+    ]);
+    const files = new Map([...humanCatalog.files, ...monsterCatalog.files]);
+    const catalog = JSON.stringify(humanCatalog.entries.map(({ url, tags }) => ({ image: url, tags })));
+    const matchBatch = createBatchMatcher({
+        humanEntries: humanCatalog.entries,
+        monsterEntries: monsterCatalog.entries,
+        logger,
+    });
 
-    return createServer(tls, async (request, response) => {
+    const server = createServer(tls, async (request, response) => {
         allowLocalOrigin(request, response);
         if (request.method === 'OPTIONS') return response.writeHead(204).end();
-        if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
 
         const path = request.url.split('?', 1)[0];
+
+        if (path === '/match') {
+            if (request.method !== 'POST') return response.writeHead(405).end();
+            try {
+                const payload = await readJsonBody(request);
+                const results = matchBatch(payload?.requests);
+                response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+                return response.end(JSON.stringify({ results }));
+            } catch (error) {
+                const statusCode = error?.statusCode === 413 ? 413 : 400;
+                response.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+                return response.end(JSON.stringify({ error: 'Invalid match request' }));
+            }
+        }
+
+        if (request.method !== 'GET' && request.method !== 'HEAD') return response.writeHead(405).end();
+
         if (path === '/catalog.json') {
             response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
             return response.end(request.method === 'HEAD' ? undefined : catalog);
@@ -93,11 +224,20 @@ export async function createPortraitServer({ directory, tls }) {
 
         await servePortraitImage(request, response, image);
     });
+
+    server.superdogStats = {
+        humans: humanCatalog.entries.length,
+        monsters: monsterCatalog.entries.length,
+    };
+    return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     const directory = fileURLToPath(new URL('../local/.superdog-tls/', import.meta.url));
     const [key, cert] = await Promise.all(['key.pem', 'cert.pem'].map(name => readFile(resolve(directory, name))));
     const server = await createPortraitServer({ tls: { key, cert } });
-    server.listen(8787, '127.0.0.1', () => console.log('SuperDog 头像库 https://127.0.0.1:8787/catalog.json'));
+    server.listen(8787, '127.0.0.1', () => {
+        const { humans, monsters } = server.superdogStats;
+        console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张)`);
+    });
 }
