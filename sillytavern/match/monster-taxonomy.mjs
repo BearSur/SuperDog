@@ -468,6 +468,11 @@ function stripTrailingModifiers(term) {
     return current;
 }
 
+// 中文里末尾字碰巧撞上其他动物词根的独立物种，禁止做单字尾词误匹配
+const SUFFIX_FALSE_FRIENDS = [
+    '长颈鹿', '袋鼠', '熊猫', '大熊猫', '小熊猫', '浣熊', '水豚', '羊驼', '树懒', '考拉', '鸭嘴兽', '食蚁兽',
+];
+
 function matchSingleSpeciesTerm(rawTerm) {
     const term = normalizeText(rawTerm);
     if (!term) return null;
@@ -481,6 +486,11 @@ function matchSingleSpeciesTerm(rawTerm) {
     if (stripped !== term) {
         const afterStrip = EXACT_ALIAS_MAP.get(stripped);
         if (afterStrip) return { def: afterStrip, matchedBy: 'stripped', term: stripped };
+    }
+
+    // 防止「长颈鹿→鹿」「熊猫→猫」「袋鼠→鼠」「浣熊→熊」这类中文假朋友词误匹配
+    for (const bad of SUFFIX_FALSE_FRIENDS) {
+        if (term.endsWith(bad) || stripped.endsWith(bad)) return null;
     }
 
     // 3. 中文尾词中心语匹配（如“霜原白狼王” -> “霜原白狼” -> 尾词“狼” -> “动物:狼犬”）
