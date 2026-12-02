@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SuperDog 怪物索引透视页</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --panel-alt: #f0f2f5;
+    --border: #dfe3ea;
+    --text: #1c2430;
+    --muted: #616d7e;
+    --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.1);
+    --strict: #dc2626;
+    --strict-soft: rgba(220, 38, 38, 0.1);
+    --medium: #d97706;
+    --medium-soft: rgba(217, 119, 6, 0.12);
+    --loose: #059669;
+    --loose-soft: rgba(5, 150, 105, 0.1);
+    --checker-a: #e8ecf1;
+    --checker-b: #f7f9fc;
+    --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  }
+  [data-theme="dark"] {
+    --bg: #0f131a;
+    --panel: #171c26;
+    --panel-alt: #1e2533;
+    --border: #2a3345;
+    --text: #e7ecf5;
+    --muted: #93a0b5;
+    --accent: #60a5fa;
+    --accent-soft: rgba(96, 165, 250, 0.16);
+    --strict: #f87171;
+    --strict-soft: rgba(248, 113, 113, 0.16);
+    --medium: #fbbf24;
+    --medium-soft: rgba(251, 191, 36, 0.16);
+    --loose: #34d399;
+    --loose-soft: rgba(52, 211, 153, 0.16);
+    --checker-a: #1c222e;
+    --checker-b: #242c3b;
+    --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    line-height: 1.5;
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .mode-pill {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .stat-chip {
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--panel-alt);
+    color: var(--muted);
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    transition: all 0.15s ease;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover { opacity: 0.92; color: #fff; }
+  .layout {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    min-height: calc(100vh - 58px);
+  }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 42vh; }
+  }
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    overflow-y: auto;
+    max-height: calc(100vh - 58px);
+    position: sticky;
+    top: 58px;
+  }
+  .sidebar-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    margin: 0 0 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .search-input {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-alt);
+    color: var(--text);
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  .tree-reset {
+    width: 100%;
+    text-align: left;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 600;
+  }
+  .tree-reset.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  details.tree-type {
+    margin-bottom: 4px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+  }
+  details.tree-type[open] {
+    background: var(--panel-alt);
+    border-color: var(--border);
+    padding-bottom: 4px;
+  }
+  summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  .node-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .node-row:hover { background: var(--accent-soft); }
+  .node-row.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  .node-row.active .count-badge,
+  .node-row.active .tier-tag {
+    background: rgba(255,255,255,0.22);
+    color: #fff;
+  }
+  .node-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .node-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .count-badge {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .tree-forms { padding-left: 14px; }
+  .tree-buckets { padding-left: 14px; }
+  .tier-tag {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .tier-strict { background: var(--strict-soft); color: var(--strict); }
+  .tier-medium { background: var(--medium-soft); color: var(--medium); }
+  .tier-loose { background: var(--loose-soft); color: var(--loose); }
+
+  main {
+    padding: 18px 22px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+  .card-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .muted { color: var(--muted); font-size: 12px; }
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .preset-btn {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--panel-alt);
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .field label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+  .field input, .field select, .yaml-box {
+    width: 100%;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-alt);
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .yaml-details {
+    margin-bottom: 12px;
+  }
+  .yaml-box {
+    min-height: 92px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    resize: vertical;
+    margin-top: 6px;
+  }
+  .funnel-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .funnel-step {
+    display: grid;
+    grid-template-columns: 155px 1fr 72px;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+  @media (max-width: 640px) {
+    .funnel-step { grid-template-columns: 1fr; gap: 4px; }
+  }
+  .step-label { font-weight: 600; }
+  .step-track {
+    position: relative;
+    background: var(--panel-alt);
+    border-radius: 8px;
+    overflow: hidden;
+    padding: 6px 10px;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+  }
+  .step-fill {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    background: var(--accent-soft);
+    transition: width 0.25s ease;
+  }
+  .step-fill.zero { background: var(--strict-soft); }
+  .step-fill.win { background: var(--loose-soft); }
+  .step-rule {
+    position: relative;
+    z-index: 1;
+    font-size: 12px;
+  }
+  .step-count {
+    text-align: right;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .verdict {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .verdict.hit { background: var(--loose-soft); color: var(--loose); }
+  .verdict.miss { background: var(--strict-soft); color: var(--strict); }
+
+  .top5-grid {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .candidate-card, .gallery-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+  }
+  .candidate-card.winner {
+    border-color: var(--loose);
+    box-shadow: 0 0 0 2px var(--loose-soft);
+  }
+  .thumb-wrap {
+    position: relative;
+    height: 175px;
+    background-image: linear-gradient(45deg, var(--checker-a) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--checker-a) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--checker-a) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--checker-a) 75%);
+    background-color: var(--checker-b);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .thumb-wrap img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  .rank-badge {
+    position: absolute;
+    top: 8px; left: 8px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(15, 23, 42, 0.78);
+    color: #fff;
+  }
+  .candidate-card.winner .rank-badge { background: var(--loose); }
+  .card-body {
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chip {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--panel-alt);
+    color: var(--muted);
+  }
+  .chip.score { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.size { background: var(--medium-soft); color: var(--medium); font-weight: 600; }
+
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: 12px;
+  }
+  .pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .offline-note {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--panel-alt);
+    padding: 8px 12px;
+    border-radius: 8px;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>SuperDog 怪物索引透视页</h1>
+    <span class="mode-pill" id="modePill">加载中...</span>
+  </div>
+  <div class="header-actions">
+    <span class="stat-chip" id="statSummary"></span>
+    <button id="themeBtn" type="button">切换暗色</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="sidebar-title">
+      <span>森林视角：类型 → 形态 → 子桶</span>
+      <span class="muted">点击任意层筛选</span>
+    </div>
+    <input class="search-input" id="treeSearch" type="search" placeholder="筛选怪名 / 英文名 / 关键词..." />
+    <button class="tree-reset active" id="resetTreeBtn" type="button">
+      <span>全部怪物立绘</span>
+      <span class="count-badge" id="totalBadge">0</span>
+    </button>
+    <div id="treeContainer"></div>
+  </aside>
+
+  <main>
+    <section class="card-box">
+      <div class="section-head">
+        <div>
+          <h2>单步试查漏斗（看清 4 层怎么筛出图片）</h2>
+          <div class="muted">点下方预设一键体验，或填写标签 / 粘贴酒馆 &lt;char_info&gt; 中的配图标签</div>
+        </div>
+        <button class="primary" id="runTestBtn" type="button">运行漏斗试查</button>
+      </div>
+
+      <div class="presets" id="presets"></div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>具体物种（逗号分隔）</label>
+          <input id="fSpecies" placeholder="例如：黄铜魔蛛像, 蜘蛛" />
+        </div>
+        <div class="field">
+          <label>第1层：怪物大类</label>
+          <select id="fCategory">
+            <option value="">（自动推导）</option>
+            <option>野兽</option>
+            <option>魔兽</option>
+            <option>亚人怪物</option>
+            <option>亡灵</option>
+            <option>龙类</option>
+            <option>恶魔魔鬼</option>
+            <option>元素</option>
+            <option>构装体</option>
+            <option>异怪</option>
+            <option>植物菌类</option>
+            <option>精类</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>第2层：身体形态</label>
+          <select id="fForm">
+            <option value="">（不限）</option>
+            <option>人形</option>
+            <option>兽形</option>
+            <option>有翼飞行</option>
+            <option>节肢多足</option>
+            <option>蛇虫长条</option>
+            <option>畸变触手</option>
+            <option>无定形</option>
+            <option>有翼龙</option>
+            <option>无翼陆龙</option>
+            <option>长身游龙</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>属性元素（逗号分隔）</label>
+          <input id="fElements" placeholder="火焰, 寒冰, 金属..." />
+        </div>
+        <div class="field">
+          <label>战斗定位（逗号分隔）</label>
+          <input id="fRoles" placeholder="战士, 法师, 刺客, 首领..." />
+        </div>
+        <div class="field">
+          <label>体型（第4层软加分）</label>
+          <select id="fSize">
+            <option value="">（不指定）</option>
+            <option>小型</option>
+            <option>中型</option>
+            <option>大型</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>外表气质</label>
+          <select id="fTemperament">
+            <option value="">（不指定）</option>
+            <option>凶恶</option>
+            <option>邪异</option>
+            <option>威严</option>
+            <option>粗犷</option>
+            <option>狡诈</option>
+            <option>温和</option>
+            <option>滑稽</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>其他外貌（逗号分隔）</label>
+          <input id="fFeatures" placeholder="黄铜金属, 白毛, 重甲..." />
+        </div>
+      </div>
+
+      <details class="yaml-details">
+        <summary class="muted">也可以直接粘贴酒馆里的 YAML「配图标签」文本点解析 ↓</summary>
+        <textarea class="yaml-box" id="yamlInput" placeholder="具体物种: [狗头人潜伏者, 狗头人]&#10;怪物大类: 亚人怪物&#10;身体形态: 人形&#10;属性元素: [剧毒]&#10;战斗定位: [刺客]&#10;外表气质: 狡诈&#10;其他外貌: [灰褐短毛, 兽皮软甲]"></textarea>
+        <div style="margin-top:6px;">
+          <button id="parseYamlBtn" type="button">解析 YAML 并试查</button>
+        </div>
+      </details>
+
+      <div id="funnelOutput"></div>
+    </section>
+
+    <section class="card-box">
+      <div class="section-head">
+        <div>
+          <h2 id="galleryTitle">全部怪物立绘</h2>
+          <div class="muted" id="galleryMeta"></div>
+        </div>
+      </div>
+      <div class="gallery-grid" id="galleryGrid"></div>
+      <div class="pager" id="pager"></div>
+    </section>
+  </main>
+</div>
+
+<script src="怪物融合索引.js"></script>
+<script>
+(() => {
+  const PAGE_SIZE = 60;
+  const TIER_ZH = { strict: '严', medium: '中', loose: '松' };
+  const isServerMode = location.protocol === 'http:' || location.protocol === 'https:';
+  const matchApiBase = isServerMode ? '' : 'https://127.0.0.1:8787';
+
+  const PRESETS = [
+    {
+      label: '黄铜魔蛛像（构装不串蜘蛛）',
+      tags: { 具体物种: ['黄铜魔蛛像', '蜘蛛'], 怪物大类: '构装体', 身体形态: '节肢多足', 属性元素: ['金属'], 其他外貌: ['黄铜金属', '齿轮'] },
+    },
+    {
+      label: '灰牙斥候（狗头人潜伏者）',
+      tags: { 具体物种: ['狗头人潜伏者', '狗头人'], 怪物大类: '亚人怪物', 身体形态: '人形', 属性元素: ['剧毒'], 战斗定位: ['刺客'], 外表气质: '狡诈', 其他外貌: ['灰褐短毛', '兽皮软甲', '骨刃'] },
+    },
+    {
+      label: '霜原白狼王（严档动物）',
+      tags: { 具体物种: ['霜原白狼王', '狼'], 怪物大类: '魔兽', 身体形态: '兽形', 属性元素: ['寒冰'], 体型: '大型', 外表气质: '凶恶', 其他外貌: ['白毛', '獠牙'] },
+    },
+    {
+      label: '重甲骷髅骑士（亡灵白骨）',
+      tags: { 具体物种: ['重甲骷髅骑士', '骷髅'], 怪物大类: '亡灵', 身体形态: '人形', 战斗定位: ['骑士'], 其他外貌: ['重甲', '长剑'] },
+    },
+    {
+      label: '赤炎红龙（龙类有翼）',
+      tags: { 具体物种: ['赤炎红龙', '红龙'], 怪物大类: '龙类', 身体形态: '有翼龙', 属性元素: ['火焰'], 体型: '大型', 其他外貌: ['红鳞'] },
+    },
+    {
+      label: '发条长颈鹿（严档留空）',
+      tags: { 具体物种: ['发条长颈鹿', '长颈鹿'], 怪物大类: '魔兽', 身体形态: '兽形' },
+    },
+    {
+      label: '粉色史莱姆（松档异怪）',
+      tags: { 具体物种: ['粉色史莱姆', '史莱姆'], 怪物大类: '异怪', 身体形态: '无定形', 其他外貌: ['粉红', '半透明'] },
+    },
+    {
+      label: '深渊触手魔（原创异怪）',
+      tags: { 具体物种: ['深渊触手魔'], 怪物大类: '异怪', 身体形态: '畸变触手', 属性元素: ['暗影'], 其他外貌: ['触手', '多眼'] },
+    },
+  ];
+
+  let catalog = [];
+  let selectedFilter = { type: null, form: null, bucket: null };
+  let searchKeyword = '';
+  let currentPage = 1;
+
+  // 主题切换
+  const savedTheme = localStorage.getItem('superdog-inspector-theme')
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = savedTheme;
+  const themeBtn = document.getElementById('themeBtn');
+  const syncThemeBtn = () => { themeBtn.textContent = document.documentElement.dataset.theme === 'dark' ? '切换亮色' : '切换暗色'; };
+  syncThemeBtn();
+  themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('superdog-inspector-theme', next);
+    syncThemeBtn();
+  });
+
+  function resolveImgSrc(entry) {
+    if (isServerMode && entry.url) return entry.url;
+    if (entry.url && entry.url.startsWith('http')) return entry.url;
+    return `../../${encodeURI(entry.image)}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function renderTree() {
+    const typeMap = new Map();
+    for (const entry of catalog) {
+      const t = entry.monster_type || '未分类';
+      const f = entry.body_form || '未标形态';
+      const b = (entry.buckets && entry.buckets[0]) || '未分桶';
+      if (!typeMap.has(t)) typeMap.set(t, { count: 0, forms: new Map() });
+      const tNode = typeMap.get(t);
+      tNode.count++;
+      if (!tNode.forms.has(f)) tNode.forms.set(f, { count: 0, buckets: new Map() });
+      const fNode = tNode.forms.get(f);
+      fNode.count++;
+      if (!fNode.buckets.has(b)) fNode.buckets.set(b, { count: 0, tier: entry.tier || 'loose' });
+      fNode.buckets.get(b).count++;
+    }
+
+    const sortedTypes = [...typeMap.entries()].sort((a, b) => b[1].count - a[1].count);
+    const container = document.getElementById('treeContainer');
+    container.innerHTML = sortedTypes.map(([typeName, tNode]) => {
+      const typeActive = selectedFilter.type === typeName && !selectedFilter.form && !selectedFilter.bucket;
+      const formsHtml = [...tNode.forms.entries()].sort((a, b) => b[1].count - a[1].count).map(([formName, fNode]) => {
+        const formActive = selectedFilter.type === typeName && selectedFilter.form === formName && !selectedFilter.bucket;
+        const bucketsHtml = [...fNode.buckets.entries()].sort((a, b) => b[1].count - a[1].count).map(([bucketId, bNode]) => {
+          const bucketActive = selectedFilter.type === typeName && selectedFilter.form === formName && selectedFilter.bucket === bucketId;
+          const shortBucket = bucketId.includes(':') ? bucketId.split(':')[1] : bucketId;
+          return `<div class="node-row ${bucketActive ? 'active' : ''}" data-type="${escapeHtml(typeName)}" data-form="${escapeHtml(formName)}" data-bucket="${escapeHtml(bucketId)}">
+            <span class="node-left">
+              <span class="tier-tag tier-${escapeHtml(bNode.tier)}">${TIER_ZH[bNode.tier] || '松'}</span>
+              <span class="node-name" title="${escapeHtml(bucketId)}">${escapeHtml(shortBucket)}</span>
+            </span>
+            <span class="count-badge">${bNode.count}</span>
+          </div>`;
+        }).join('');
+        return `<details ${selectedFilter.type === typeName && selectedFilter.form === formName ? 'open' : ''}>
+          <summary>
+            <div class="node-row ${formActive ? 'active' : ''}" data-type="${escapeHtml(typeName)}" data-form="${escapeHtml(formName)}">
+              <span class="node-left"><span class="node-name">▸ ${escapeHtml(formName)}</span></span>
+              <span class="count-badge">${fNode.count}</span>
+            </div>
+          </summary>
+          <div class="tree-buckets">${bucketsHtml}</div>
+        </details>`;
+      }).join('');
+      return `<details class="tree-type" ${selectedFilter.type === typeName ? 'open' : ''}>
+        <summary>
+          <div class="node-row ${typeActive ? 'active' : ''}" data-type="${escapeHtml(typeName)}">
+            <span class="node-left"><span class="node-name"><strong>${escapeHtml(typeName)}</strong></span></span>
+            <span class="count-badge">${tNode.count}</span>
+          </div>
+        </summary>
+        <div class="tree-forms">${formsHtml}</div>
+      </details>`;
+    }).join('');
+
+    container.querySelectorAll('.node-row').forEach(row => {
+      row.addEventListener('click', () => {
+        selectedFilter = {
+          type: row.dataset.type || null,
+          form: row.dataset.form || null,
+          bucket: row.dataset.bucket || null,
+        };
+        currentPage = 1;
+        document.getElementById('resetTreeBtn').classList.remove('active');
+        renderTree();
+        renderGallery();
+      });
+    });
+  }
+
+  function getFilteredEntries() {
+    const kw = searchKeyword.trim().toLowerCase();
+    return catalog.filter(entry => {
+      if (selectedFilter.type && entry.monster_type !== selectedFilter.type) return false;
+      if (selectedFilter.form && entry.body_form !== selectedFilter.form) return false;
+      if (selectedFilter.bucket && !(entry.buckets || []).includes(selectedFilter.bucket)) return false;
+      if (kw) {
+        const hay = [entry.name, entry.name_en, entry.skin_color, ...(entry.exact_names || []), ...(entry.keywords || []), ...(entry.buckets || [])].join(' ').toLowerCase();
+        if (!hay.includes(kw)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderGallery() {
+    const filtered = getFilteredEntries();
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    currentPage = Math.min(currentPage, totalPages);
+    const slice = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+    const pathParts = [selectedFilter.type, selectedFilter.form, selectedFilter.bucket].filter(Boolean);
+    document.getElementById('galleryTitle').textContent = pathParts.length ? pathParts.join(' → ') : '全部怪物立绘';
+    document.getElementById('galleryMeta').textContent = `当前视图共 ${filtered.length} 张立绘（第 ${currentPage} / ${totalPages} 页）`;
+
+    const grid = document.getElementById('galleryGrid');
+    grid.innerHTML = slice.map(entry => {
+      const chips = [
+        `<span class="tier-tag tier-${escapeHtml(entry.tier || 'loose')}">${TIER_ZH[entry.tier] || '松'}</span>`,
+        `<span class="chip">${escapeHtml(entry.body_form)}</span>`,
+        entry.size ? `<span class="chip size">体型:${escapeHtml(entry.size)}</span>` : '',
+        ...(entry.elements || []).map(el => `<span class="chip">${escapeHtml(el)}</span>`),
+        entry.skin_color ? `<span class="chip">${escapeHtml(entry.skin_color)}</span>` : '',
+        `<span class="chip">${escapeHtml(entry.source)}</span>`,
+      ].filter(Boolean).join('');
+      return `<article class="gallery-card">
+        <div class="thumb-wrap"><img loading="lazy" src="${escapeHtml(resolveImgSrc(entry))}" alt="${escapeHtml(entry.name)}" /></div>
+        <div class="card-body">
+          <div class="card-title"><span>${escapeHtml(entry.name)}</span></div>
+          <div class="muted">${escapeHtml((entry.buckets || []).join(' / '))}</div>
+          <div class="chips">${chips}</div>
+        </div>
+      </article>`;
+    }).join('');
+
+    const pager = document.getElementById('pager');
+    pager.innerHTML = totalPages <= 1 ? '' : `
+      <button type="button" id="prevPage" ${currentPage <= 1 ? 'disabled' : ''}>上一页</button>
+      <span class="muted">第 ${currentPage} / ${totalPages} 页</span>
+      <button type="button" id="nextPage" ${currentPage >= totalPages ? 'disabled' : ''}>下一页</button>
+    `;
+    document.getElementById('prevPage')?.addEventListener('click', () => { currentPage--; renderGallery(); window.scrollTo({ top: 420, behavior: 'smooth' }); });
+    document.getElementById('nextPage')?.addEventListener('click', () => { currentPage++; renderGallery(); window.scrollTo({ top: 420, behavior: 'smooth' }); });
+  }
+
+  function fillForm(tags) {
+    const join = v => (Array.isArray(v) ? v.join(', ') : (v || ''));
+    document.getElementById('fSpecies').value = join(tags.具体物种);
+    document.getElementById('fCategory').value = tags.怪物大类 || '';
+    document.getElementById('fForm').value = tags.身体形态 || '';
+    document.getElementById('fElements').value = join(tags.属性元素);
+    document.getElementById('fRoles').value = join(tags.战斗定位);
+    document.getElementById('fSize').value = tags.体型 || '';
+    document.getElementById('fTemperament').value = tags.外表气质 || '';
+    document.getElementById('fFeatures').value = join(tags.其他外貌);
+  }
+
+  function readFormTags() {
+    const split = id => document.getElementById(id).value.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean);
+    const tags = {};
+    const species = split('fSpecies');
+    if (species.length) tags.具体物种 = species;
+    const cat = document.getElementById('fCategory').value;
+    if (cat) tags.怪物大类 = cat;
+    const form = document.getElementById('fForm').value;
+    if (form) tags.身体形态 = form;
+    const elements = split('fElements');
+    if (elements.length) tags.属性元素 = elements;
+    const roles = split('fRoles');
+    if (roles.length) tags.战斗定位 = roles;
+    const size = document.getElementById('fSize').value;
+    if (size) tags.体型 = size;
+    const temp = document.getElementById('fTemperament').value;
+    if (temp) tags.外表气质 = temp;
+    const features = split('fFeatures');
+    if (features.length) tags.其他外貌 = features;
+    return tags;
+  }
+
+  function parseSimpleYaml(text) {
+    const tags = {};
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#') || /^配图标签\s*[:：]$/.test(line)) continue;
+      const m = /^([^:：]+)[:：]\s*(.+)$/.exec(line);
+      if (!m) continue;
+      const key = m[1].trim();
+      let val = m[2].trim();
+      if (val.startsWith('[') && val.endsWith(']')) {
+        tags[key] = val.slice(1, -1).split(/[,，]/).map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      } else {
+        tags[key] = val.replace(/^["']|["']$/g, '');
+      }
+    }
+    return tags;
+  }
+
+  function renderFunnelResult(result) {
+    const out = document.getElementById('funnelOutput');
+    if (!result) {
+      out.innerHTML = `<div class="offline-note">未能连上本机匹配服务 <code>https://127.0.0.1:8787/match</code>。请先双击 <code>安装SuperDog.command</code> 或运行 <code>node sillytavern/server.mjs</code>，然后打开 <code>https://127.0.0.1:8787/inspector</code> 使用实时单步漏斗试查（左侧森林目录树在离线模式下照常可浏览）。</div>`;
+      return;
+    }
+
+    const trace = result.trace || { steps: [], topCandidates: [] };
+    const maxCount = Math.max(1, trace.steps[0]?.count || catalog.length || 1);
+    const stepsHtml = trace.steps.map(step => {
+      const pct = step.count === 0 ? 100 : Math.max(4, Math.min(100, Math.round((Math.log10(step.count + 1) / Math.log10(maxCount + 1)) * 100)));
+      const cls = step.count === 0 ? 'zero' : (step.stage === 'rank' ? 'win' : '');
+      return `<div class="funnel-step">
+        <div class="step-label">${escapeHtml(step.label)}</div>
+        <div class="step-track">
+          <div class="step-fill ${cls}" style="width:${pct}%"></div>
+          <span class="step-rule">${escapeHtml(step.rule || '')}</span>
+        </div>
+        <div class="step-count">${step.count} 张</div>
+      </div>`;
+    }).join('');
+
+    const verdictCls = result.url ? 'hit' : 'miss';
+    const verdictText = result.url ? `✓ 最终选中：${result.reason}` : `✕ 留空无图：${result.reason}`;
+
+    const topHtml = (trace.topCandidates || []).map((c, idx) => {
+      const isWinner = idx === 0 && Boolean(result.url);
+      const breakdownChips = (c.breakdown || []).map(b => `<span class="chip score">${escapeHtml(b.label)} ${b.delta > 0 ? '+' : ''}${b.delta}</span>`).join('');
+      return `<article class="candidate-card ${isWinner ? 'winner' : ''}">
+        <div class="thumb-wrap">
+          <span class="rank-badge">${isWinner ? '最终选中 #1' : `候选 #${idx + 1}`} · ${c.totalScore}分</span>
+          <img src="${escapeHtml(resolveImgSrc(c))}" alt="${escapeHtml(c.name)}" />
+        </div>
+        <div class="card-body">
+          <div class="card-title"><span>${escapeHtml(c.name)}</span><span class="muted">${escapeHtml(c.source)}</span></div>
+          <div class="muted">${escapeHtml(c.monster_type)} → ${escapeHtml(c.body_form)} → ${escapeHtml((c.buckets || []).join('/'))}${c.size ? ` · 体型:${escapeHtml(c.size)}` : ''}</div>
+          <div class="chips">${breakdownChips || '<span class="chip">基础保底</span>'}</div>
+        </div>
+      </article>`;
+    }).join('');
+
+    out.innerHTML = `
+      <div class="funnel-bar-list">${stepsHtml}</div>
+      <div class="verdict ${verdictCls}">${escapeHtml(verdictText)}</div>
+      ${topHtml ? `<div class="top5-grid">${topHtml}</div>` : ''}
+    `;
+  }
+
+  async function runFunnelTest() {
+    const tags = readFormTags();
+    const out = document.getElementById('funnelOutput');
+    out.innerHTML = '<div class="muted" style="margin-top:10px;">正在运行四层漏斗追踪...</div>';
+    try {
+      const res = await fetch(`${matchApiBase}/match?trace=1`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trace: true, requests: [{ name: '试查怪物', tags }] }),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      renderFunnelResult(data.results?.[0] || null);
+    } catch {
+      renderFunnelResult(null);
+    }
+  }
+
+  async function init() {
+    const modePill = document.getElementById('modePill');
+    if (isServerMode) {
+      try {
+        const res = await fetch('/api/monster-index');
+        const data = await res.json();
+        catalog = data.entries || [];
+        modePill.textContent = '实时服务模式（与酒馆完全一致）';
+      } catch {
+        catalog = window.SUPERDOG_MONSTER_CATALOG || [];
+        modePill.textContent = '本地离线模式';
+      }
+    } else {
+      catalog = window.SUPERDOG_MONSTER_CATALOG || [];
+      modePill.textContent = '双击离线浏览模式';
+    }
+
+    const strictCount = catalog.filter(e => e.tier === 'strict').length;
+    const mediumCount = catalog.filter(e => e.tier === 'medium').length;
+    const looseCount = catalog.filter(e => e.tier === 'loose').length;
+    const sizeCount = catalog.filter(e => e.size).length;
+    document.getElementById('totalBadge').textContent = catalog.length;
+    document.getElementById('statSummary').textContent = `总计 ${catalog.length} 张 · 严 ${strictCount} / 中 ${mediumCount} / 松 ${looseCount} · 含体型先验 ${sizeCount} 张`;
+
+    const presetContainer = document.getElementById('presets');
+    presetContainer.innerHTML = PRESETS.map((p, idx) => `<button class="preset-btn" type="button" data-idx="${idx}">${escapeHtml(p.label)}</button>`).join('');
+    presetContainer.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        fillForm(PRESETS[Number(btn.dataset.idx)].tags);
+        runFunnelTest();
+      });
+    });
+
+    document.getElementById('resetTreeBtn').addEventListener('click', () => {
+      selectedFilter = { type: null, form: null, bucket: null };
+      currentPage = 1;
+      document.getElementById('resetTreeBtn').classList.add('active');
+      renderTree();
+      renderGallery();
+    });
+    document.getElementById('treeSearch').addEventListener('input', e => {
+      searchKeyword = e.target.value;
+      currentPage = 1;
+      renderGallery();
+    });
+    document.getElementById('runTestBtn').addEventListener('click', runFunnelTest);
+    document.getElementById('parseYamlBtn').addEventListener('click', () => {
+      const parsed = parseSimpleYaml(document.getElementById('yamlInput').value);
+      fillForm(parsed);
+      runFunnelTest();
+    });
+
+    renderTree();
+    renderGallery();
+    fillForm(PRESETS[0].tags);
+    runFunnelTest();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

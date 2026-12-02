@@ -52,7 +52,7 @@ node sillytavern/server.mjs
 ## 素材浏览
 
 - `collections/portraits/` 收录头像索引、标签规范和本机的头像浏览、识图对比页面。
-- `collections/monsters/` 收录只读合并 PF2E、魔兽图鉴与 Pathfinder-FR 生成的独立怪物融合索引副本 `怪物融合索引.jsonl`（不改动各原索引）。源索引更新后可运行 `node collections/monsters/build-monster-index.mjs` 重新生成。
+- `collections/monsters/` 收录只读合并 PF2E、魔兽图鉴与 Pathfinder-FR 生成的独立怪物融合索引副本 `怪物融合索引.jsonl`（不改动各原索引），以及支持树形浏览与单步漏斗试查的 [怪物索引透视页](collections/monsters/怪物索引透视.html)（启动服务后也可直接访问 `https://127.0.0.1:8787/inspector`）。源索引更新后可运行 `node collections/monsters/build-monster-index.mjs` 重新生成。
 - Pathfinder-FR 原图、透明版和各版复核页放在 `collections/pathfinder-fr/`。[怪物浏览](collections/pathfinder-fr/怪物浏览.html)
 - 魔兽立绘、NAI 提示词和质检索引放在 `collections/bestiary/`。[魔兽图鉴浏览](collections/bestiary/魔兽图鉴浏览.html)
 - Caeora 图鉴默认显示无阴影版本，每组已识别的子类只显示第一张。勾选「显示子类」可浏览组内其他图片，也可以按素材包筛选、按文件名搜索和切换图片变体。[Caeora 素材浏览](collections/caeora/Caeora%20素材浏览.html)
