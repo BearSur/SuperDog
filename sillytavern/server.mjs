@@ -1,14 +1,17 @@
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { appendFile, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createMonsterMatcher, isMonsterTags } from './match/monster-matcher.mjs';
+import { createSpecialMatcher, isSpecialTags } from './match/special-matcher.mjs';
 import { createPortraitMatcher } from './superdog-portraits/matcher.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const portraitDirectory = fileURLToPath(new URL('../collections/portraits/', import.meta.url));
 const defaultMonsterIndex = fileURLToPath(new URL('../collections/monsters/怪物融合索引.jsonl', import.meta.url));
+const defaultSpecialDirectory = fileURLToPath(new URL('../collections/special/', import.meta.url));
 const defaultInspectorHtml = fileURLToPath(new URL('../collections/monsters/怪物索引透视.html', import.meta.url));
 const defaultLogFile = fileURLToPath(new URL('../local/superdog-match.log', import.meta.url));
 const mimeTypes = new Map([
@@ -94,7 +97,71 @@ export async function loadMonsterCatalog(indexPath = defaultMonsterIndex, rootDi
     return { entries, files };
 }
 
-export function createBatchMatcher({ humanEntries = [], monsterEntries = [], logger = console }) {
+export async function loadSpecialCatalog(directory = defaultSpecialDirectory) {
+    const manifestPath = resolve(directory, '特殊角色索引.json');
+    if (!existsSync(manifestPath)) {
+        return { entries: [], files: new Map() };
+    }
+
+    const root = await realpath(directory);
+    const rawList = JSON.parse(await readFile(manifestPath, 'utf8'));
+    if (!Array.isArray(rawList)) return { entries: [], files: new Map() };
+
+    const entries = [];
+    const files = new Map();
+
+    async function registerImage(relPath) {
+        if (typeof relPath !== 'string' || !relPath.trim()) return null;
+        const extension = extname(relPath).toLowerCase();
+        if (!mimeTypes.has(extension)) return null;
+
+        let file;
+        try {
+            file = await realpath(resolve(directory, relPath));
+        } catch (error) {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+        }
+        if (!isInsideRoot(root, file)) return null;
+        if (!(await stat(file)).isFile()) return null;
+
+        const hash = createHash('sha256').update(await readFile(file)).digest('hex');
+        const url = `/special/${hash}${extension}`;
+        if (!files.has(url)) files.set(url, { path: file, contentType: mimeTypes.get(extension) });
+        return url;
+    }
+
+    for (const item of rawList) {
+        if (!item || typeof item !== 'object') continue;
+        const rawImages = Array.isArray(item.images) && item.images.length
+            ? item.images
+            : (item.image || item.file ? [{ file: item.image ?? item.file, hints: item.hints }] : []);
+
+        const resolvedImages = [];
+        for (const img of rawImages) {
+            const relPath = typeof img === 'string' ? img : (img?.file ?? img?.image);
+            const url = await registerImage(relPath);
+            if (!url) continue;
+            resolvedImages.push({
+                file: relPath,
+                url,
+                hints: Array.isArray(img?.hints) ? img.hints : [],
+            });
+        }
+        if (!resolvedImages.length) continue;
+
+        entries.push({
+            ...item,
+            url: resolvedImages[0].url,
+            images: resolvedImages,
+        });
+    }
+
+    return { entries, files };
+}
+
+export function createBatchMatcher({ humanEntries = [], monsterEntries = [], specialEntries = [], logger = console }) {
+    const matchSpecial = createSpecialMatcher(specialEntries);
     const matchHuman = createPortraitMatcher(humanEntries);
     const matchMonster = createMonsterMatcher(monsterEntries);
 
@@ -108,7 +175,14 @@ export function createBatchMatcher({ humanEntries = [], monsterEntries = [], log
             const tags = item?.tags;
             if (!name || !tags || typeof tags !== 'object' || Array.isArray(tags)) continue;
 
-            if (isMonsterTags(tags)) {
+            if (isSpecialTags(tags)) {
+                const detail = matchSpecial.detailed(tags, name);
+                const url = detail.match?.url ?? null;
+                if (!includeTrace) {
+                    logger?.log?.(`[SuperDog][special${url ? '命中' : '留空'}] ${name} -> ${detail.reason}`);
+                }
+                results.push({ name, kind: 'special', url, reason: detail.reason });
+            } else if (isMonsterTags(tags)) {
                 const detail = matchMonster.detailed(tags, { usedKeys: usedMonsterUrls });
                 const url = detail.match?.url ?? null;
                 if (url) usedMonsterUrls.add(url);
@@ -185,20 +259,23 @@ export async function servePortraitImage(request, response, image) {
 export async function createPortraitServer({
     directory,
     monsterIndexPath = defaultMonsterIndex,
+    specialDirectory = defaultSpecialDirectory,
     rootDir = repoRoot,
     tls,
     logger = console,
 }) {
-    const [humanCatalog, monsterCatalog] = await Promise.all([
+    const [humanCatalog, monsterCatalog, specialCatalog] = await Promise.all([
         loadCatalog(directory),
         loadMonsterCatalog(monsterIndexPath, rootDir),
+        loadSpecialCatalog(specialDirectory),
     ]);
-    const files = new Map([...humanCatalog.files, ...monsterCatalog.files]);
+    const files = new Map([...humanCatalog.files, ...monsterCatalog.files, ...specialCatalog.files]);
     const catalog = JSON.stringify(humanCatalog.entries.map(({ url, tags }) => ({ image: url, tags })));
     const monsterCatalogJson = JSON.stringify({ entries: monsterCatalog.entries });
     const matchBatch = createBatchMatcher({
         humanEntries: humanCatalog.entries,
         monsterEntries: monsterCatalog.entries,
+        specialEntries: specialCatalog.entries,
         logger,
     });
 
@@ -255,6 +332,7 @@ export async function createPortraitServer({
     server.superdogStats = {
         humans: humanCatalog.entries.length,
         monsters: monsterCatalog.entries.length,
+        specials: specialCatalog.entries.length,
     };
     return server;
 }
@@ -277,8 +355,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const [key, cert] = await Promise.all(['key.pem', 'cert.pem'].map(name => readFile(resolve(directory, name))));
     const server = await createPortraitServer({ tls: { key, cert }, logger: createFileLogger(defaultLogFile) });
     server.listen(8787, '127.0.0.1', () => {
-        const { humans, monsters } = server.superdogStats;
-        console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张)`);
+        const { humans, monsters, specials } = server.superdogStats;
+        console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张，特殊角色 ${specials} 名)`);
         console.log(`怪物索引透视页：https://127.0.0.1:8787/inspector`);
         console.log(`匹配日志同步写入：${defaultLogFile}`);
     });

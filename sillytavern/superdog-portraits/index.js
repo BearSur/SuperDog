@@ -3,7 +3,7 @@ import { applyPortraits, hasConfiguredImage } from './profiles.mjs';
 
 const serviceOrigin = new URL('https://127.0.0.1:8787');
 const matchEndpoint = new URL('/match', serviceOrigin);
-const validImagePath = /^\/(?:portraits|monsters)\/[a-f0-9]{64}\.[a-z]+$/;
+const validImagePath = /^\/(?:portraits|monsters|special)\/[a-f0-9]{64}\.[a-z]+$/;
 
 async function requestMatches(requests) {
     try {
