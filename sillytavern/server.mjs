@@ -9,6 +9,7 @@ import { createPortraitMatcher } from './superdog-portraits/matcher.mjs';
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const portraitDirectory = fileURLToPath(new URL('../collections/portraits/', import.meta.url));
 const defaultMonsterIndex = fileURLToPath(new URL('../collections/monsters/怪物融合索引.jsonl', import.meta.url));
+const defaultInspectorHtml = fileURLToPath(new URL('../collections/monsters/怪物索引透视.html', import.meta.url));
 const defaultLogFile = fileURLToPath(new URL('../local/superdog-match.log', import.meta.url));
 const mimeTypes = new Map([
     ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
@@ -97,7 +98,8 @@ export function createBatchMatcher({ humanEntries = [], monsterEntries = [], log
     const matchHuman = createPortraitMatcher(humanEntries);
     const matchMonster = createMonsterMatcher(monsterEntries);
 
-    return (requests = []) => {
+    return (requests = [], options = {}) => {
+        const includeTrace = Boolean(options.includeTrace);
         const usedMonsterUrls = new Set();
         const results = [];
 
@@ -110,13 +112,19 @@ export function createBatchMatcher({ humanEntries = [], monsterEntries = [], log
                 const detail = matchMonster.detailed(tags, { usedKeys: usedMonsterUrls });
                 const url = detail.match?.url ?? null;
                 if (url) usedMonsterUrls.add(url);
-                logger?.log?.(`[SuperDog][怪物${url ? '命中' : '留空'}] ${name} -> ${detail.reason}`);
-                results.push({ name, kind: 'monster', url, reason: detail.reason });
+                if (!includeTrace) {
+                    logger?.log?.(`[SuperDog][怪物${url ? '命中' : '留空'}] ${name} -> ${detail.reason}`);
+                }
+                const entry = { name, kind: 'monster', url, reason: detail.reason };
+                if (includeTrace) entry.trace = detail.trace;
+                results.push(entry);
             } else {
                 const matched = matchHuman(tags);
                 const url = matched?.url ?? null;
                 const reason = url ? `命中人类立绘(${matched.image})` : '未找到满足种族/性别/年龄的人类立绘，留空';
-                logger?.log?.(`[SuperDog][人类${url ? '命中' : '留空'}] ${name} -> ${reason}`);
+                if (!includeTrace) {
+                    logger?.log?.(`[SuperDog][人类${url ? '命中' : '留空'}] ${name} -> ${reason}`);
+                }
                 results.push({ name, kind: 'human', url, reason });
             }
         }
@@ -187,6 +195,7 @@ export async function createPortraitServer({
     ]);
     const files = new Map([...humanCatalog.files, ...monsterCatalog.files]);
     const catalog = JSON.stringify(humanCatalog.entries.map(({ url, tags }) => ({ image: url, tags })));
+    const monsterCatalogJson = JSON.stringify({ entries: monsterCatalog.entries });
     const matchBatch = createBatchMatcher({
         humanEntries: humanCatalog.entries,
         monsterEntries: monsterCatalog.entries,
@@ -197,13 +206,15 @@ export async function createPortraitServer({
         allowLocalOrigin(request, response);
         if (request.method === 'OPTIONS') return response.writeHead(204).end();
 
-        const path = request.url.split('?', 1)[0];
+        const [path, rawQuery = ''] = request.url.split('?', 2);
+        const searchParams = new URLSearchParams(rawQuery);
 
         if (path === '/match') {
             if (request.method !== 'POST') return response.writeHead(405).end();
             try {
                 const payload = await readJsonBody(request);
-                const results = matchBatch(payload?.requests);
+                const includeTrace = searchParams.get('trace') === '1' || payload?.trace === true;
+                const results = matchBatch(payload?.requests, { includeTrace });
                 response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
                 return response.end(JSON.stringify({ results }));
             } catch (error) {
@@ -218,6 +229,21 @@ export async function createPortraitServer({
         if (path === '/catalog.json') {
             response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
             return response.end(request.method === 'HEAD' ? undefined : catalog);
+        }
+
+        if (path === '/api/monster-index') {
+            response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+            return response.end(request.method === 'HEAD' ? undefined : monsterCatalogJson);
+        }
+
+        if (path === '/inspector' || path === '/inspector/') {
+            try {
+                const html = await readFile(defaultInspectorHtml, 'utf8');
+                response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+                return response.end(request.method === 'HEAD' ? undefined : html);
+            } catch {
+                return response.writeHead(404).end();
+            }
         }
 
         const image = files.get(path);
@@ -253,6 +279,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     server.listen(8787, '127.0.0.1', () => {
         const { humans, monsters } = server.superdogStats;
         console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张)`);
+        console.log(`怪物索引透视页：https://127.0.0.1:8787/inspector`);
         console.log(`匹配日志同步写入：${defaultLogFile}`);
     });
 }

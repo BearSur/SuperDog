@@ -204,4 +204,14 @@ test('服务端批量匹配能同时加载本机人类库与怪物库，并正�
     assert.equal(results[3].kind, 'monster');
     assert.equal(results[3].url, null);
     assert.equal(logs.length, 4);
+
+    // 开启 includeTrace 时返回完整四步漏斗明细，且不刷屏写日志
+    const traced = matchBatch([
+        { name: '黄铜魔蛛像', tags: { 具体物种: ['黄铜魔蛛像', '蜘蛛'], 怪物大类: '构装体', 身体形态: '节肢多足', 属性元素: ['金属'] } },
+    ], { includeTrace: true });
+    assert.equal(traced.length, 1);
+    assert.match(traced[0].url, /^\/monsters\/[a-f0-9]{64}\.[a-z]+$/);
+    assert.ok(traced[0].trace.steps.length >= 4);
+    assert.ok(traced[0].trace.topCandidates.length >= 1);
+    assert.equal(logs.length, 4);
 });
