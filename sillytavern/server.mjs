@@ -4,8 +4,10 @@ import { appendFile, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildPf2eMonsterEntries } from '../collections/monsters/build-monster-index.mjs';
 import { createMonsterMatcher, isMonsterTags } from './match/monster-matcher.mjs';
 import { createSpecialMatcher, isSpecialTags } from './match/special-matcher.mjs';
+import { pf2ePortraitUrl } from './superdog-portraits/image-url.mjs';
 import { createPortraitMatcher } from './superdog-portraits/matcher.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -24,11 +26,14 @@ function isInsideRoot(root, file) {
     return Boolean(rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-export async function loadCatalog(directory = portraitDirectory) {
-    const root = await realpath(resolve(directory, '头像库'));
-    const lines = (await readFile(resolve(directory, '头像索引.jsonl'), 'utf8')).split(/\r?\n/);
+export async function loadCatalog(directory = portraitDirectory, { allowEmpty = false } = {}) {
+    const imageRoot = resolve(directory, '头像库');
+    const indexPath = resolve(directory, '头像索引.jsonl');
     const entries = [];
     const files = new Map();
+    if (allowEmpty && (!existsSync(imageRoot) || !existsSync(indexPath))) return { entries, files };
+    const root = await realpath(imageRoot);
+    const lines = (await readFile(indexPath, 'utf8')).split(/\r?\n/);
 
     for (const line of lines.filter(line => line.trim())) {
         const entry = JSON.parse(line);
@@ -50,8 +55,40 @@ export async function loadCatalog(directory = portraitDirectory) {
         entries.push({ ...entry, url });
     }
 
-    if (!entries.length) throw new Error('头像索引中没有可提供的本地图片');
+    if (!allowEmpty && !entries.length) throw new Error('头像索引中没有可提供的本地图片');
     return { entries, files };
+}
+
+export async function loadPf2eCatalog(indexPath = resolve(repoRoot, 'collections/pf2e-token-pack/PF2E识图索引.jsonl')) {
+    const humans = [];
+    const monsters = [];
+    const publishedIds = new Set();
+    if (!indexPath || !existsSync(indexPath)) return { humans, monsters, publishedIds };
+
+    const monsterRows = [];
+    const monsterUrls = new Map();
+    for (const line of (await readFile(indexPath, 'utf8')).split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const row = JSON.parse(line);
+        const url = pf2ePortraitUrl(row.image);
+        if (!row.id || !url || !/^[a-f0-9]{64}$/.test(row.sha256)) continue;
+
+        const id = `pf2e:${row.id}`;
+        publishedIds.add(id);
+        if (row.usable !== '单体立绘' || !row.tags) continue;
+        if (row.subject_type === '怪物') {
+            monsterRows.push(row);
+            monsterUrls.set(id, url);
+        } else if (row.subject_type === '人形角色'
+            && ['外表种族', '外表性别', '外表年龄'].every(key => typeof row.tags[key] === 'string' && row.tags[key].trim())) {
+            humans.push({ id, image: row.image, tags: row.tags, url });
+        }
+    }
+
+    for (const entry of buildPf2eMonsterEntries(monsterRows)) {
+        monsters.push({ ...entry, url: monsterUrls.get(entry.id) });
+    }
+    return { humans, monsters, publishedIds };
 }
 
 export async function loadMonsterCatalog(indexPath = defaultMonsterIndex, rootDir = repoRoot) {
@@ -261,20 +298,29 @@ export async function createPortraitServer({
     monsterIndexPath = defaultMonsterIndex,
     specialDirectory = defaultSpecialDirectory,
     rootDir = repoRoot,
+    pf2eIndexPath = resolve(rootDir, 'collections/pf2e-token-pack/PF2E识图索引.jsonl'),
     tls,
     logger = console,
 }) {
-    const [humanCatalog, monsterCatalog, specialCatalog] = await Promise.all([
-        loadCatalog(directory),
+    const [pf2eCatalog, monsterCatalog, specialCatalog] = await Promise.all([
+        loadPf2eCatalog(pf2eIndexPath),
         loadMonsterCatalog(monsterIndexPath, rootDir),
         loadSpecialCatalog(specialDirectory),
     ]);
+    const humanCatalog = await loadCatalog(directory, { allowEmpty: pf2eCatalog.humans.length > 0 });
+    const humanEntries = [...humanCatalog.entries, ...pf2eCatalog.humans];
+    const cloudHashes = new Set(pf2eCatalog.monsters.map(entry => entry.sha256));
+    const monsterEntries = [
+        ...pf2eCatalog.monsters,
+        ...monsterCatalog.entries.filter(entry => !pf2eCatalog.publishedIds.has(entry.id) && !cloudHashes.has(entry.sha256)),
+    ];
+    // 已写入聊天的本地旧 URL 仍由原来的路径提供。
     const files = new Map([...humanCatalog.files, ...monsterCatalog.files, ...specialCatalog.files]);
-    const catalog = JSON.stringify(humanCatalog.entries.map(({ url, tags }) => ({ image: url, tags })));
-    const monsterCatalogJson = JSON.stringify({ entries: monsterCatalog.entries });
+    const catalog = JSON.stringify(humanEntries.map(({ url, tags }) => ({ image: url, tags })));
+    const monsterCatalogJson = JSON.stringify({ entries: monsterEntries });
     const matchBatch = createBatchMatcher({
-        humanEntries: humanCatalog.entries,
-        monsterEntries: monsterCatalog.entries,
+        humanEntries,
+        monsterEntries,
         specialEntries: specialCatalog.entries,
         logger,
     });
@@ -330,9 +376,11 @@ export async function createPortraitServer({
     });
 
     server.superdogStats = {
-        humans: humanCatalog.entries.length,
-        monsters: monsterCatalog.entries.length,
+        humans: humanEntries.length,
+        monsters: monsterEntries.length,
         specials: specialCatalog.entries.length,
+        pf2eHumans: pf2eCatalog.humans.length,
+        pf2eMonsters: pf2eCatalog.monsters.length,
     };
     return server;
 }
@@ -355,8 +403,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const [key, cert] = await Promise.all(['key.pem', 'cert.pem'].map(name => readFile(resolve(directory, name))));
     const server = await createPortraitServer({ tls: { key, cert }, logger: createFileLogger(defaultLogFile) });
     server.listen(8787, '127.0.0.1', () => {
-        const { humans, monsters, specials } = server.superdogStats;
+        const { humans, monsters, specials, pf2eHumans, pf2eMonsters } = server.superdogStats;
         console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张，特殊角色 ${specials} 名)`);
+        console.log(`PF2E 云端图库已加载：人形 ${pf2eHumans} 张，怪物 ${pf2eMonsters} 张`);
         console.log(`怪物索引透视页：https://127.0.0.1:8787/inspector`);
         console.log(`匹配日志同步写入：${defaultLogFile}`);
     });

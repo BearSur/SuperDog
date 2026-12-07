@@ -53,9 +53,7 @@ function extractColorMaterialFromText(text) {
     return '';
 }
 
-function buildPf2eEntries() {
-    const stage1List = readJsonl('collections/pf2e-token-pack/PF2E视觉档案.jsonl');
-    const stage2List = readJsonl('collections/pf2e-token-pack/PF2E识图索引.jsonl');
+export function buildPf2eMonsterEntries(stage1List, stage2List = []) {
     const stage2ById = new Map(stage2List.map(item => [item.id, item]));
 
     const entries = [];
@@ -268,8 +266,10 @@ function buildPathfinderFrEntries() {
 }
 
 export function buildMonsterCatalog() {
+    const pf2eVisual = readJsonl('collections/pf2e-token-pack/PF2E视觉档案.jsonl');
+    const pf2eTagged = readJsonl('collections/pf2e-token-pack/PF2E识图索引.jsonl');
     const combined = [
-        ...buildPf2eEntries(),
+        ...buildPf2eMonsterEntries(pf2eVisual, pf2eTagged),
         ...buildBestiaryEntries(),
         ...buildPathfinderFrEntries(),
     ];

@@ -24,7 +24,7 @@ export function hasConfiguredImage(variables, name) {
     const profile = own(variables?.char_info?.profiles, name);
     const avatar = own(variables?.status?.externalAvatars?.partners, name);
     const statusGallery = own(variables?.status?.externalGalleries?.partners, name);
-    return [profile, profile?.url, profile?.cover_url, profile?.gallery_pack_url, avatar?.url].some(isWebUrl)
+    return [profile, profile?.url, profile?.cover_url, profile?.gallery_pack_url, avatar, avatar?.url].some(isWebUrl)
         || hasGalleryImage(profile?.gallery) || hasGalleryImage(statusGallery?.images);
 }
 

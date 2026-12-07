@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
 import test from 'node:test';
-import { createBatchMatcher, loadCatalog, loadMonsterCatalog, loadSpecialCatalog } from '../sillytavern/server.mjs';
+import { createBatchMatcher, createPortraitServer, loadCatalog, loadMonsterCatalog, loadPf2eCatalog, loadSpecialCatalog } from '../sillytavern/server.mjs';
 import { readPortraitRequests } from '../sillytavern/superdog-portraits/char-info.mjs';
+import { pf2ePortraitUrl, resolveMatchImageUrl } from '../sillytavern/superdog-portraits/image-url.mjs';
 import { createPortraitMatcher } from '../sillytavern/superdog-portraits/matcher.mjs';
 import { applyPortraits } from '../sillytavern/superdog-portraits/profiles.mjs';
 
@@ -17,6 +19,27 @@ const specialPath = `/special/${'c'.repeat(64)}.png`;
 const imageUrl = `https://127.0.0.1:8787${imagePath}`;
 const monsterUrl = `https://127.0.0.1:8787${monsterPath}`;
 const specialUrl = `https://127.0.0.1:8787${specialPath}`;
+const dragonImage = 'token2/portraits/bestiary/bestiary-1/Red-Dragon-Adult.webp';
+const dragonUrl = `https://portraits.superdogg.workers.dev/${dragonImage}`;
+
+test('配图结果仅接收本地服务路径和已发布的 PF2E 静态路径', () => {
+    const origin = new URL('https://127.0.0.1:8787');
+    assert.equal(resolveMatchImageUrl(imagePath, origin), imageUrl);
+    assert.equal(resolveMatchImageUrl(dragonUrl, origin), dragonUrl);
+    const encoded = pf2ePortraitUrl('token2/portraits/测试文件/空 格.webp');
+    assert.equal(resolveMatchImageUrl(encoded, origin), encoded);
+    for (const url of [
+        'https://example.test/' + dragonImage,
+        'http://portraits.superdogg.workers.dev/' + dragonImage,
+        'https://portraits.superdogg.workers.dev.example.test/' + dragonImage,
+        'https://user@portraits.superdogg.workers.dev/' + dragonImage,
+        'https://portraits.superdogg.workers.dev/check.txt',
+        'https://portraits.superdogg.workers.dev/token2/portraits/a%2Fb.webp',
+        'https://portraits.superdogg.workers.dev/token2/portraits/../bestiary/a.webp',
+        dragonUrl + '?redirect=a',
+    ]) assert.equal(resolveMatchImageUrl(url, origin), null, url);
+    assert.equal(pf2ePortraitUrl('token2/portraits/../a.webp'), null);
+});
 
 test('外表种族、性别和年龄各自都是硬条件', () => {
     const match = createPortraitMatcher([{ image: 'one.png', tags: query }]);
@@ -63,11 +86,11 @@ test('已有主图、相册、远程图库或头像的角色继续使用已有�
         other: 42,
         char_info: { profiles },
         status: {
-            externalAvatars: { partners: { 小头像: { url: existingUrl } } },
+            externalAvatars: { partners: { 小头像: { url: existingUrl }, 旧头像: existingUrl } },
             externalGalleries: { partners: { 状态栏相册: { images: [{ url: existingUrl }] } } },
         },
     };
-    const requests = [...Object.keys(profiles), '小头像', '状态栏相册', '新角色'].map(name => ({ name, tags: query }));
+    const requests = [...Object.keys(profiles), '小头像', '旧头像', '状态栏相册', '新角色'].map(name => ({ name, tags: query }));
     let matches = 0;
     const updated = applyPortraits(variables, requests, () => { matches++; return imageUrl; });
     assert.equal(matches, 2);
@@ -75,6 +98,7 @@ test('已有主图、相册、远程图库或头像的角色继续使用已有�
     assert.equal(updated.char_info.profiles.只有资料.metadata.race, '人类');
     assert.equal(updated.char_info.profiles.新角色.url, imageUrl);
     assert.equal(updated.status.externalAvatars.partners.小头像.url, existingUrl);
+    assert.equal(updated.status.externalAvatars.partners.旧头像, existingUrl);
     assert.equal(updated.status.externalAvatars.partners.新角色.url, imageUrl);
     assert.equal(updated.other, 42);
     assert.equal(applyPortraits(updated, requests, () => assert.fail('已配图角色再次触发匹配')), updated);
@@ -129,6 +153,9 @@ test('切换聊天不串写，同一回复可同时配人类和怪物且保护�
         chat: [{ mes: [
             card('甲'),
             card('哥布林杂兵', monsterQuery),
+            card('云端红龙', monsterQuery),
+            card('匹配期间已配图'),
+            card('非许可域名'),
             card('最强咒术师', specialQuery),
             card('已有图'),
             card('缺匹配', { ...query, 外表年龄: '老年' }),
@@ -147,13 +174,21 @@ test('切换聊天不串写，同一回复可同时配人类和怪物且保护�
     const pendingNew = reply(0);
     assert.equal(pendingFetches.length, 1);
     const sent = pendingFetches.shift();
-    assert.deepEqual(sent.body.requests.map(r => r.name), ['甲', '哥布林杂兵', '最强咒术师', '缺匹配']);
+    assert.deepEqual(sent.body.requests.map(r => r.name), [
+        '甲', '哥布林杂兵', '云端红龙', '匹配期间已配图', '非许可域名', '最强咒术师', '缺匹配',
+    ]);
+    current.metadata.variables = {
+        char_info: { profiles: { ...existing.char_info.profiles, 匹配期间已配图: { cover_url: existingUrl } } },
+    };
     sent.resolve({
         ok: true,
         json: async () => ({
             results: [
                 { name: '甲', kind: 'human', url: imagePath },
                 { name: '哥布林杂兵', kind: 'monster', url: monsterPath },
+                { name: '云端红龙', kind: 'monster', url: dragonUrl },
+                { name: '匹配期间已配图', kind: 'human', url: dragonUrl },
+                { name: '非许可域名', kind: 'human', url: 'https://example.test/' + dragonImage },
                 { name: '最强咒术师', kind: 'special', url: specialPath },
                 { name: '缺匹配', kind: 'human', url: null },
             ],
@@ -165,20 +200,59 @@ test('切换聊天不串写，同一回复可同时配人类和怪物且保护�
     const pendingAgain = reply(0);
     assert.equal(pendingFetches.length, 1);
     const sentAgain = pendingFetches.shift();
-    assert.deepEqual(sentAgain.body.requests.map(r => r.name), ['缺匹配']);
+    assert.deepEqual(sentAgain.body.requests.map(r => r.name), ['非许可域名', '缺匹配']);
     sentAgain.resolve({ ok: true, json: async () => ({ results: [{ name: '缺匹配', kind: 'human', url: null }] }) });
     await pendingAgain;
 
     assert.equal(saves, 1);
     const { char_info, status } = current.metadata.variables;
-    assert.deepEqual(Object.keys(char_info.profiles).sort(), ['甲', '哥布林杂兵', '最强咒术师', '已有图'].sort());
+    assert.deepEqual(Object.keys(char_info.profiles).sort(), ['甲', '哥布林杂兵', '云端红龙', '匹配期间已配图', '最强咒术师', '已有图'].sort());
     assert.equal(char_info.profiles.甲.url, imageUrl);
     assert.equal(status.externalAvatars.partners.甲.url, imageUrl);
     assert.equal(char_info.profiles.哥布林杂兵.url, monsterUrl);
     assert.equal(status.externalAvatars.partners.哥布林杂兵.url, monsterUrl);
+    assert.equal(char_info.profiles.云端红龙.url, dragonUrl);
+    assert.equal(status.externalAvatars.partners.云端红龙.url, dragonUrl);
+    assert.deepEqual(char_info.profiles.匹配期间已配图, { cover_url: existingUrl });
+    assert.equal(status.externalAvatars.partners.匹配期间已配图, undefined);
     assert.equal(char_info.profiles.最强咒术师.url, specialUrl);
     assert.equal(status.externalAvatars.partners.最强咒术师.url, specialUrl);
     assert.equal(char_info.profiles.已有图.url, existingUrl);
+});
+
+test('服务器用新版 PF2E 索引配云端人形和怪物，旧怪物 URL 继续可访问', async () => {
+    const pf2e = await loadPf2eCatalog();
+    assert.ok(pf2e.humans.length > 0);
+    assert.ok(pf2e.monsters.length > 1000);
+    assert.equal(pf2e.monsters.find(entry => entry.image === dragonImage).url, dragonUrl);
+
+    const server = await createPortraitServer({ tls: {}, logger: null });
+    function request(path, method, payload) {
+        const input = Readable.from(payload ? [Buffer.from(JSON.stringify(payload))] : []);
+        Object.assign(input, { url: path, method, headers: {} });
+        return new Promise(resolve => {
+            const output = {
+                writeHead(status) { this.status = status; return this; },
+                end(body) { resolve({ status: this.status, body }); },
+            };
+            server.emit('request', input, output);
+        });
+    }
+
+    const dragonTags = { 具体物种: ['成年红龙', '红龙'], 怪物大类: '龙类', 身体形态: '有翼飞行' };
+    const response = await request('/match', 'POST', { requests: [{ name: '测试红龙', tags: dragonTags }] });
+    assert.equal(response.status, 200);
+    assert.equal(JSON.parse(response.body).results[0].url, dragonUrl);
+
+    const monster = pf2e.monsters.find(entry => entry.image === dragonImage);
+    const legacy = await request(`/monsters/${monster.sha256}.webp`, 'HEAD');
+    assert.equal(legacy.status, 200);
+
+    const catalog = await request('/catalog.json', 'GET');
+    assert.ok(JSON.parse(catalog.body).some(entry => entry.image === pf2e.humans[0].url));
+    const matchOnlyPf2e = createBatchMatcher({ humanEntries: pf2e.humans, logger: null });
+    const [humanMatch] = matchOnlyPf2e([{ name: '测试角色', tags: pf2e.humans[0].tags }]);
+    assert.ok(pf2e.humans.some(entry => entry.url === humanMatch.url));
 });
 
 test('服务端批量匹配能同时加载本机人类库、怪物库与 special 库，并正确分流与留空', async () => {

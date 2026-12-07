@@ -1,9 +1,9 @@
 import { readPortraitRequests } from './char-info.mjs';
+import { resolveMatchImageUrl } from './image-url.mjs';
 import { applyPortraits, hasConfiguredImage } from './profiles.mjs';
 
 const serviceOrigin = new URL('https://127.0.0.1:8787');
 const matchEndpoint = new URL('/match', serviceOrigin);
-const validImagePath = /^\/(?:portraits|monsters|special)\/[a-f0-9]{64}\.[a-z]+$/;
 
 async function requestMatches(requests) {
     try {
@@ -17,9 +17,9 @@ async function requestMatches(requests) {
         const payload = await response.json();
         const urlByName = new Map();
         for (const item of Array.isArray(payload?.results) ? payload.results : []) {
-            if (typeof item?.name !== 'string' || typeof item?.url !== 'string') continue;
-            if (!validImagePath.test(item.url)) continue;
-            urlByName.set(item.name, new URL(item.url, serviceOrigin).href);
+            if (typeof item?.name !== 'string') continue;
+            const url = resolveMatchImageUrl(item.url, serviceOrigin);
+            if (url) urlByName.set(item.name, url);
         }
         return urlByName;
     } catch (error) {
