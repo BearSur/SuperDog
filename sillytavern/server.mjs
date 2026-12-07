@@ -4,8 +4,8 @@ import { appendFile, mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildPf2eMonsterEntries } from '../collections/monsters/build-monster-index.mjs';
 import { createMonsterMatcher, isMonsterTags } from './match/monster-matcher.mjs';
+import { buildPf2eMonsterEntries } from './match/pf2e-monsters.mjs';
 import { createSpecialMatcher, isSpecialTags } from './match/special-matcher.mjs';
 import { pf2ePortraitUrl } from './superdog-portraits/image-url.mjs';
 import { createPortraitMatcher } from './superdog-portraits/matcher.mjs';
@@ -398,15 +398,24 @@ function createFileLogger(logPath) {
     };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+export async function startPortraitService() {
     const directory = fileURLToPath(new URL('../local/.superdog-tls/', import.meta.url));
     const [key, cert] = await Promise.all(['key.pem', 'cert.pem'].map(name => readFile(resolve(directory, name))));
     const server = await createPortraitServer({ tls: { key, cert }, logger: createFileLogger(defaultLogFile) });
-    server.listen(8787, '127.0.0.1', () => {
-        const { humans, monsters, specials, pf2eHumans, pf2eMonsters } = server.superdogStats;
-        console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张，特殊角色 ${specials} 名)`);
-        console.log(`PF2E 云端图库已加载：人形 ${pf2eHumans} 张，怪物 ${pf2eMonsters} 张`);
-        console.log(`怪物索引透视页：https://127.0.0.1:8787/inspector`);
-        console.log(`匹配日志同步写入：${defaultLogFile}`);
+    await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(8787, '127.0.0.1', () => {
+            server.off('error', reject);
+            resolve();
+        });
     });
+    const { humans, monsters, specials, pf2eHumans, pf2eMonsters } = server.superdogStats;
+    console.log(`SuperDog 自动配图服务已启动：https://127.0.0.1:8787 (人类 ${humans} 张，怪物 ${monsters} 张，特殊角色 ${specials} 名)`);
+    if (pf2eHumans || pf2eMonsters) console.log(`PF2E 云端图库已加载：人形 ${pf2eHumans} 张，怪物 ${pf2eMonsters} 张`);
+    if (existsSync(defaultInspectorHtml)) console.log('怪物索引透视页：https://127.0.0.1:8787/inspector');
+    console.log(`匹配日志同步写入：${defaultLogFile}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+    await startPortraitService();
 }

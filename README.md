@@ -6,13 +6,15 @@
 
 ## 本机安装
 
-把本机头像库放在 `collections/portraits/头像库/`，与 `头像索引.jsonl` 同级。使用 Node.js 22 或更高版本。
+使用 Node.js 22 或更高版本。只使用 PF2E 云端图库时可以直接安装。需要本地头像库时，再把图片放在 `collections/portraits/头像库/`，与 `头像索引.jsonl` 同级。
 
 在 Mac 上双击 [安装SuperDog.command](安装SuperDog.command)。脚本会配置本机证书、同步扩展到酒馆 1.18 的 Docker 用户目录，并启动头像服务。首次配置证书时，macOS 可能要求输入管理员密码。
 
 刷新酒馆，确认「SuperDog 自动配图」、酒馆助手和卡内「角色管理库」均已启用，停用旧的「CharInfo 希尔芙立绘示例」，再生成一条带配图标签的新回复。使用时保留终端窗口，之后需要启动服务或更新扩展时，可以再次双击同一个脚本。
 
 其他安装位置可以通过 `SUPERDOG_TAVERN_EXTENSIONS_DIR` 指定用户的 `extensions/` 目录。也可以按下面的步骤手动安装。
+
+其他平台可以运行 `node 安装SuperDog.mjs "酒馆用户的 extensions 目录"`。首次运行需要终端可以调用 `mkcert`，以便安装本机 HTTPS 证书。
 
 ## 手动安装
 
