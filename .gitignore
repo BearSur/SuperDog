@@ -2,11 +2,9 @@
 *
 !/.gitignore
 !/README.md
-!/sillytavern/
-!/sillytavern/superdog-portraits/
-!/sillytavern/superdog-portraits/manifest.json
-!/sillytavern/superdog-portraits/index.js
-!/sillytavern/superdog-portraits/char-info.mjs
-!/sillytavern/superdog-portraits/image-url.mjs
-!/sillytavern/superdog-portraits/matcher.mjs
-!/sillytavern/superdog-portraits/profiles.mjs
+!/char-info.mjs
+!/image-url.mjs
+!/index.js
+!/manifest.json
+!/matcher.mjs
+!/profiles.mjs
