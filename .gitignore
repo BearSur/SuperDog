@@ -1,4 +1,4 @@
-# 默认忽略所有文件，只跟踪仓库说明、规则和酒馆插件文件。
+# 默认忽略所有文件，只跟踪仓库说明、规则、酒馆插件和配套世界书。
 *
 !/.gitignore
 !/README.md
@@ -8,3 +8,5 @@
 !/manifest.json
 !/matcher.mjs
 !/profiles.mjs
+!/examples/
+!/examples/SuperDog-配图标签世界书-含怪物.json
