@@ -1,18 +1,12 @@
-.DS_Store
-/local/
-/token2/
-/pf2e-token-pack/
-/collections/pf2e-token-pack/PF2E立绘浏览.html
-/collections/pf2e-token-pack/PF2E立绘索引.js
-/collections/pf2e-token-pack/PF2E立绘索引.jsonl
-/collections/portraits/头像库/
-/collections/portraits/头像浏览.html
-/collections/portraits/头像识图对比.html
-/collections/portraits/头像识图对比索引.jsonl
-/collections/pathfinder-fr/Pathfinder-FR 怪物原图/
-/collections/pathfinder-fr/Pathfinder-FR 怪物透明版/*.png
-/collections/pathfinder-fr/Pathfinder-FR 怪物透明版 v2/*.png
-/collections/pathfinder-fr/Pathfinder-FR 怪物透明版试样/
-/collections/bestiary/魔兽图鉴_NAI提示词合集/
-/collections/caeora/Caeora 免费 Token 素材/
-/collections/special/图片/
+# 默认忽略所有文件，只跟踪仓库说明、规则和酒馆插件文件。
+*
+!/.gitignore
+!/README.md
+!/sillytavern/
+!/sillytavern/superdog-portraits/
+!/sillytavern/superdog-portraits/manifest.json
+!/sillytavern/superdog-portraits/index.js
+!/sillytavern/superdog-portraits/char-info.mjs
+!/sillytavern/superdog-portraits/image-url.mjs
+!/sillytavern/superdog-portraits/matcher.mjs
+!/sillytavern/superdog-portraits/profiles.mjs

@@ -1,7 +1,0 @@
-{
-  "display_name": "CharInfo 希尔芙立绘示例",
-  "loading_order": 110,
-  "js": "index.js",
-  "version": "0.1.0",
-  "minimum_client_version": "1.18.0"
-}
